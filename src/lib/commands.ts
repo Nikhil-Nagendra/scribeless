@@ -110,7 +110,9 @@ export const COMMAND_SAY: Record<Lang, Partial<Record<Command, string>>> = {
 const CANON_TABLE: [string, string[]][] = [
   ['question', ['सवाल', 'क्वेश्चन', 'क्वेशचन', 'क्वेस्चन', 'क्वेस्टन', 'क्वेशन', 'क्वेश्चंस', 'prashn', 'prashna', 'prashan', 'prasna', 'sawal', 'sawaal', 'savaal', 'saval', 'swal',
     'ಕ್ವೆಶ್ಚನ್', 'ಕ್ವೆಸ್ಚನ್', 'ಕ್ವಶ್ಚನ್', 'prashne', 'க்வெஸ்டின்', 'குவெஸ்டின்', 'கொஸ்டின்', 'கொஸ்டீன்', 'க்வெஸ்சன்', 'குவெஸ்சன்', 'kelvi',
-    'క్వశ్చన్', 'క్వెశ్చన్', 'క్వెస్చన్', 'క్వశ్చను']],
+    'క్వశ్చన్', 'క్వెశ్చన్', 'క్వెస్చన్', 'క్వశ్చను',
+    // The Telugu base model sometimes writes ప్రశ్న (question) like this.
+    'ప్రచ్ఛన', 'ప్రశన', 'ప్రశ్నా']],
   ['answer', ['उत्तर', 'जवाब', 'आंसर', 'आन्सर', 'ऐन्सर', 'uttar', 'jawab', 'javab', 'ಆನ್ಸರ್', 'uttara', 'ஆன்சர்', 'பதில்', 'pathil', 'bathil', 'ఆన్సర్', 'javabu']],
   ['next', ['अगला', 'अगले', 'अगली', 'नेक्स्ट', 'agla', 'agle', 'agli', 'ಮುಂದಿನ', 'ಮುಂದಿನದು', 'ನೆಕ್ಸ್ಟ್', 'mundina', 'அடுத்த', 'அடுத்தது', 'நெக்ஸ்ட்', 'adutha', 'aduththa', 'adutta',
     'తదుపరి', 'తర్వాతి', 'తరువాతి', 'తర్వాత', 'తరువాత', 'నెక్స్ట్', 'tarvati', 'taruvati', 'tadupari']],

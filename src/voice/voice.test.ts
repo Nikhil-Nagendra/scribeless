@@ -3,6 +3,7 @@ import { splitScripts } from './engine';
 import { Vad } from './recorder';
 import { cleanTranscript } from './converse';
 import { defaultSttModel, modelsFor, STT_MODELS } from './types';
+import { splitAtPauses, windowSeconds } from './windows';
 
 describe('script split for mixed-language speech', () => {
   it('keeps one run for plain Hindi or English', () => {
@@ -79,11 +80,46 @@ describe('speech model choice', () => {
   it('picks the models that passed our clip tests', () => {
     expect(defaultSttModel('en', true)).toBe('onnx-community/whisper-small.en');
     expect(defaultSttModel('ta', true)).toBe('onnx-community/whisper-small');
-    expect(defaultSttModel('te', true)).toContain('large-v3-turbo');
-    expect(defaultSttModel('te', false)).toBe('onnx-community/whisper-small');
+    expect(defaultSttModel('te', true)).toBe('scribeless/whisper-telugu-base');
+    expect(defaultSttModel('te', false)).toBe('scribeless/whisper-telugu-base');
   });
   it('every language has a model that runs without a GPU', () => {
     for (const l of ['en', 'hi', 'kn', 'ta', 'te'] as const) expect(modelsFor(l).some((m) => !m.gpuOnly)).toBe(true);
     expect(new Set(STT_MODELS.map((m) => m.id)).size).toBe(STT_MODELS.length);
+  });
+});
+
+describe('splitAtPauses', () => {
+  const rate = 1000;
+  // Loud audio with a quiet gap from 8.0 s to 8.3 s.
+  function speech(sec: number, gaps: [number, number][]) {
+    const a = new Float32Array(sec * rate);
+    for (let i = 0; i < a.length; i++) {
+      const t = i / rate;
+      a[i] = gaps.some(([s, e]) => t >= s && t < e) ? 0 : Math.sin(i) * 0.5;
+    }
+    return a;
+  }
+
+  it('keeps short audio in one piece', () => {
+    expect(splitAtPauses(speech(5, []), rate, 12)).toHaveLength(1);
+  });
+
+  it('cuts at the pause, not at the limit', () => {
+    const pieces = splitAtPauses(speech(20, [[8, 8.3]]), rate, 12);
+    expect(pieces).toHaveLength(2);
+    expect(pieces[0].length / rate).toBeGreaterThanOrEqual(8);
+    expect(pieces[0].length / rate).toBeLessThanOrEqual(8.3);
+  });
+
+  it('loses no samples and keeps every piece within the limit', () => {
+    const a = speech(61, [[9, 9.2], [30, 30.4], [50, 50.1]]);
+    const pieces = splitAtPauses(a, rate, 12);
+    expect(pieces.reduce((n, p) => n + p.length, 0)).toBe(a.length);
+    for (const p of pieces) expect(p.length).toBeLessThanOrEqual(12 * rate);
+  });
+
+  it('uses short pieces for Indian languages', () => {
+    expect(windowSeconds(false)).toBeLessThan(windowSeconds(true));
   });
 });

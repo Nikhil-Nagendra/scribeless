@@ -14,7 +14,7 @@ describe('strict commands (hands-free takes)', () => {
     ['Maths mode', 'math-mode'], ['Text mode', 'text-mode'], ['Please read the question', 'read-question'],
     ['Can you read my answer?', 'read-answer'], ["Let's go to the next question", 'next'], ['OK, next question.', 'next'],
     ['I want to finish the exam', 'finish'], ['Stop.', 'stop'], ['Read last part', 'read-last'], ['Play my recording', 'play-audio'],
-    ['अगला प्रश्न', 'next'], ['agla sawal', 'next'], ['ಮುಂದಿನ ಪ್ರಶ್ನೆ', 'next'], ['அடுத்த கேள்வி', 'next'], ['తదుపరి ప్రశ్న', 'next'],
+    ['अगला प्रश्न', 'next'], ['agla sawal', 'next'], ['ಮುಂದಿನ ಪ್ರಶ್ನೆ', 'next'], ['அடுத்த கேள்வி', 'next'], ['తదుపరి ప్రశ్న', 'next'], ['తదుపరి ప్రచ్ఛన', 'next'],
     ['తర్వాతి ప్రశ్న', 'next'], ['नेक्स्ट क्वेश्चन', 'next'], ['ನೆಕ್ಸ್ಟ್', 'next'], ['நெக்ஸ்ட்', 'next'], ['నెక్స్ట్', 'next'],
     ['रीड क्वेश्चन', 'read-question'], ['अंडू', 'undo'], ['अगले प्रश्न पर जाओ।', 'next'], ['next question pe jao', 'next'],
     ['कृपया प्रश्न फिर से पढ़िए', 'read-question'], ['मेरा उत्तर पढ़ो', 'read-answer'], ['पिछला सवाल', 'previous'], ['पीछे जाओ', 'previous'],

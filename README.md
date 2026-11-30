@@ -72,7 +72,7 @@ You:  अगला प्रश्न          -> a command: goes to question 2
    | Hindi | Whisper small Hindi (vasista22, IIT Madras) | "मेरा नाम सागर है", full science sentence exact, 1–3 s |
    | Kannada | Whisper base Kannada (vasista22, IIT Madras) | "ಮುಂದಿನ ಪ್ರಶ್ನೆ" exact, ~0.6 s |
    | Tamil | Whisper small + Tamil-script prompt | "என் பெயர் சாகர." ~1 s |
-   | Telugu | Whisper large-v3-turbo + Telugu-script prompt (GPU) | "నా పేరు సాగర్." exact, but ~8 s; without GPU, small writes Latin letters — use Sarvam |
+   | Telugu | Whisper base Telugu (IIT Madras fine-tune, converted to ONNX by us and served by this site) | "నా పేరు సాగర్." exact, ~1 s; a 24 s history answer near-exact. Works without a GPU |
 
    Whisper gets a **context prompt** (the question text, and Indian names during sign-in), so it spells "Sagar", "photosynthesis" or "Lakshmi" correctly. The prompt is never written into the answer.
    **Optional:** Sarvam AI's Saaras v4 (cloud, trained on Indian speech) if the helper pastes an API key. Off by default; the app warns that audio then leaves the device. The local model stays loaded as the backup.
@@ -82,7 +82,7 @@ You:  अगला प्रश्न          -> a command: goes to question 2
 
 | Part | Tool | Licence |
 | --- | --- | --- |
-| Speech-to-text | Whisper large-v3-turbo / small / base (OpenAI); Hindi, Kannada, Tamil fine-tunes (ONNX) | MIT / Apache-2.0 |
+| Speech-to-text | Whisper large-v3-turbo / small / base (OpenAI); Hindi, Kannada, Telugu fine-tunes by vasista22 / IIT Madras (ONNX) | MIT / Apache-2.0 |
 | Text-to-speech | Kokoro-82M (English); MMS-TTS hin/kan/tam/tel (Indian languages) | Apache-2.0 / CC-BY-NC-4.0 |
 | Optional cloud | Sarvam Saaras v4 (STT), Bulbul v3 (TTS) — only with the helper's own key | commercial API |
 | Model runtime | transformers.js 3, ONNX Runtime Web | Apache-2.0 / MIT |
@@ -175,6 +175,9 @@ docs/              pitch deck
 
 - Spoken maths rules are English only. Answers in Indian languages are written as text.
 - The Hindi, Kannada, Tamil and Telugu prompts were written by the team and need review by native-speaker teachers.
-- Accuracy for Tamil and Telugu without a graphics card is lower (Whisper small). Sarvam or a GPU helps.
+- Accuracy for Tamil without a graphics card is lower (Whisper small). Sarvam or a GPU helps.
+- The Telugu model (`public/models/scribeless/whisper-telugu-base`, about 160 MB) is in this repository, because no browser-ready copy is on Hugging Face. We converted `vasista22/whisper-telugu-base` (Apache-2.0) with `optimum-cli export onnx` and 8-bit quantization of the decoder. It sometimes writes ప్రశ్న as ప్రచ్ఛన; the command words accept both.
+- Long answers in Indian languages are cut into pieces of about 10 s at pauses. Whisper writes many tokens per word in these scripts, and without the cut it stopped before the end of a long answer.
+- The Hindi model sometimes leaves out numbers said inside a long sentence ("उन्नीस सौ सैंतालीस"). A number said alone is correct. Read-back lets the student hear this and say it again.
 - MMS-TTS voices are CC-BY-NC (non-commercial). A commercial launch needs another voice (system voices, AI4Bharat Indic-TTS, or Sarvam).
 - The first start downloads the models (about 250 MB to 900 MB). After that, they load from the browser cache.

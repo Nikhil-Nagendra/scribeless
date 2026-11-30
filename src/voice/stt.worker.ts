@@ -6,7 +6,8 @@ import {
   env,
   type AutomaticSpeechRecognitionPipeline,
 } from '@huggingface/transformers';
-import type { SttRequest, SttResponse, SttModelId } from './types';
+import { isLocalModel, type SttRequest, type SttResponse, type SttModelId } from './types';
+import { splitAtPauses, windowSeconds } from './windows';
 
 env.allowLocalModels = false;
 env.useBrowserCache = true;
@@ -37,10 +38,19 @@ async function hasWebGpu(): Promise<{ ok: boolean; f16: boolean }> {
   }
 }
 
-type Plan = { device: 'webgpu' | 'wasm'; dtype: Record<string, string> };
+type Device = 'webgpu' | 'wasm';
+type Plan = { device: Device | Record<string, Device>; dtype: Record<string, string> };
+const mainDevice = (p: Plan): Device => (typeof p.device === 'string' ? p.device : p.device.encoder_model);
 
 // Pick number formats per model. Bigger formats are more accurate but download more.
 function plans(model: SttModelId, gpu: { ok: boolean; f16: boolean }, preferGpu: boolean): Plan[] {
+  // This site serves only one format of its own models: full-precision encoder, 8-bit decoder.
+  // It is fast enough on the processor (Telugu base: under 1 s per answer).
+  if (isLocalModel(model)) {
+    const cpu: Plan = { device: 'wasm', dtype: { encoder_model: 'fp32', decoder_model_merged: 'q8' } };
+    // Tested: the 8-bit decoder is slow on WebGPU (4 s per answer). Encoder on the GPU, decoder on the processor.
+    return preferGpu && gpu.ok ? [{ device: { encoder_model: 'webgpu', decoder_model_merged: 'wasm' }, dtype: cpu.dtype }, cpu] : [cpu];
+  }
   const wasm: Plan = {
     device: 'wasm',
     dtype: model.includes('base') ? { encoder_model: 'fp32', decoder_model_merged: 'q8' } : { encoder_model: 'q8', decoder_model_merged: 'q8' },
@@ -67,6 +77,11 @@ function plans(model: SttModelId, gpu: { ok: boolean; f16: boolean }, preferGpu:
 
 async function tryLoad(model: SttModelId, plan: Plan) {
   const files = new Map<string, { loaded: number; total: number }>();
+  // Models with the "scribeless/" prefix come from this site (public/models). All others come from Hugging Face.
+  const local = isLocalModel(model);
+  env.allowLocalModels = local;
+  env.allowRemoteModels = !local;
+  env.localModelPath = `${import.meta.env.BASE_URL}models/`;
   const make = pipeline as unknown as (task: string, model: string, opts: unknown) => Promise<AutomaticSpeechRecognitionPipeline>;
   const p = await make('automatic-speech-recognition', model, {
     device: plan.device,
@@ -99,9 +114,9 @@ async function load(model: SttModelId, preferGpu: boolean) {
   const list = plans(model, gpu, preferGpu);
   let lastErr: unknown = null;
   for (const plan of list) {
-    const key = `${model}|${plan.device}|${JSON.stringify(plan.dtype)}`;
+    const key = `${model}|${JSON.stringify(plan.device)}|${JSON.stringify(plan.dtype)}`;
     if (asr && loadedKey === key) {
-      post({ type: 'ready', model, device: plan.device });
+      post({ type: 'ready', model, device: mainDevice(plan) });
       return;
     }
     if (asr) {
@@ -112,7 +127,7 @@ async function load(model: SttModelId, preferGpu: boolean) {
     try {
       asr = await tryLoad(model, plan);
       loadedKey = key;
-      post({ type: 'ready', model, device: plan.device });
+      post({ type: 'ready', model, device: mainDevice(plan) });
       return;
     } catch (e) {
       lastErr = e;
@@ -146,9 +161,10 @@ async function decode(audio: Float32Array, lang: string, english: boolean, promp
   const sop = id('<|startofprev|>');
   if (prompt && sop !== undefined) prefix = [sop, ...a.tokenizer.encode(' ' + prompt.trim(), { add_special_tokens: false }).slice(-200), ...prefix];
   const { input_features } = await a.processor(audio);
-  const out = await a.model.generate({ inputs: input_features, decoder_input_ids: prefix, max_new_tokens: Math.min(220, 444 - prefix.length) });
+  const out = await a.model.generate({ inputs: input_features, decoder_input_ids: prefix, max_new_tokens: 444 - prefix.length });
   const seq = out.tolist()[0].map(Number);
-  return a.tokenizer.decode(seq.slice(prefix.length), { skip_special_tokens: true });
+  // A piece that hits the token limit can end in half a character. Remove that half.
+  return a.tokenizer.decode(seq.slice(prefix.length), { skip_special_tokens: true }).replace(/\uFFFD+$/u, '');
 }
 
 /** Whisper can fall into a loop ("ददददद...") or cut a character in half. Detect that. */
@@ -158,7 +174,6 @@ function degenerate(text: string): boolean {
 
 // Only the original OpenAI models were trained with text prompts. Fine-tunes can break with one.
 const PROMPTABLE = /^onnx-community\/whisper-(large-v3-turbo|small|small\.en|base\.en)$/;
-const WINDOW = 28 * 16000;
 
 async function transcribe(id: number, audio: Float32Array, lang: string, prompt?: string) {
   if (!asr) throw new Error('Model is not loaded');
@@ -166,15 +181,15 @@ async function transcribe(id: number, audio: Float32Array, lang: string, prompt?
   const english = model.endsWith('.en');
   const t0 = performance.now();
   const usePrompt = prompt && PROMPTABLE.test(model) ? prompt : undefined;
-  // The voice detector cuts takes at about 29 s. Longer audio (from the Space key) is cut into windows.
+  // Cut long audio at pauses. Indian scripts need short pieces, or Whisper stops before the speech ends.
   const parts: string[] = [];
-  for (let off = 0; off < audio.length; off += WINDOW) {
-    const piece = audio.subarray(off, Math.min(audio.length, off + WINDOW));
-    if (piece.length < 16000 * 0.3) break;
+  const pieces = splitAtPauses(audio, 16000, windowSeconds(lang === 'en'));
+  for (const [n, piece] of pieces.entries()) {
+    if (piece.length < 16000 * 0.3) continue;
     let text = '';
     if (usePrompt) {
       try {
-        text = await decode(piece, lang, english, off === 0 ? usePrompt : parts.join(' ').slice(-300));
+        text = await decode(piece, lang, english, n === 0 ? usePrompt : parts.join(' ').slice(-300));
       } catch (e) {
         console.warn('Prompted decode failed', e);
       }

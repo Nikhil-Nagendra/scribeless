@@ -31,7 +31,8 @@ export const SCRIPT_PROMPT: Record<Lang, string> = {
  * understand Indian accents and names much better than the English-only models.
  */
 export const STT_MODELS: SttModel[] = [
-  { id: 'onnx-community/whisper-large-v3-turbo', label: 'Whisper large v3 turbo (best for Telugu; slower)', size: 'about 570 MB', langs: ['en', 'hi', 'kn', 'ta', 'te'], gpuOnly: true, source: 'OpenAI Whisper, MIT' },
+  { id: 'scribeless/whisper-telugu-base', label: 'Whisper base Telugu (trained on Telugu speech; fast)', size: 'about 160 MB', langs: ['te'], gpuOnly: false, source: 'vasista22 / IIT Madras, Apache-2.0 (converted for the browser; served by this site)' },
+  { id: 'onnx-community/whisper-large-v3-turbo', label: 'Whisper large v3 turbo (slow; needs a graphics card)', size: 'about 570 MB', langs: ['en', 'hi', 'kn', 'ta', 'te'], gpuOnly: true, source: 'OpenAI Whisper, MIT' },
   { id: 'onnx-community/whisper-hindi-small-ONNX', label: 'Whisper small Hindi (trained on Indian Hindi speech)', size: 'about 250 MB', langs: ['hi'], gpuOnly: false, source: 'vasista22 / IIT Madras, Apache-2.0' },
   { id: 'onnx-community/whisper-kannada-base-ONNX', label: 'Whisper base Kannada (trained on Kannada speech)', size: 'about 140 MB', langs: ['kn'], gpuOnly: false, source: 'vasista22 / IIT Madras, Apache-2.0' },
   { id: 'onnx-community/whisper-small', label: 'Whisper small multilingual (fast; good for Tamil)', size: 'about 250 MB', langs: ['en', 'hi', 'kn', 'ta', 'te'], gpuOnly: false, source: 'OpenAI Whisper, MIT' },
@@ -39,13 +40,17 @@ export const STT_MODELS: SttModel[] = [
   { id: 'onnx-community/whisper-base.en', label: 'Whisper base English-only (fast, weak on accents)', size: 'about 140 MB', langs: ['en'], gpuOnly: false, source: 'OpenAI Whisper, MIT' },
 ];
 
+/** Models that this site serves itself (no browser-ready copy exists on Hugging Face). */
+export const LOCAL_TELUGU = 'scribeless/whisper-telugu-base';
+export const isLocalModel = (id: SttModelId) => id.startsWith('scribeless/');
+
 /** Best default model for a language, with or without a graphics card. */
-export function defaultSttModel(lang: Lang, gpu: boolean): SttModelId {
+export function defaultSttModel(lang: Lang, _gpu: boolean): SttModelId {
   if (lang === 'hi') return 'onnx-community/whisper-hindi-small-ONNX';
   if (lang === 'kn') return 'onnx-community/whisper-kannada-base-ONNX';
   if (lang === 'en') return 'onnx-community/whisper-small.en';
-  // Tested: for Telugu only the large model writes Telugu script. Small writes Latin letters.
-  if (lang === 'te' && gpu) return 'onnx-community/whisper-large-v3-turbo';
+  // Tested: the Telugu fine-tune is exact and fast on the processor. Small multilingual wrote Latin letters.
+  if (lang === 'te') return LOCAL_TELUGU;
   return 'onnx-community/whisper-small';
 }
 
