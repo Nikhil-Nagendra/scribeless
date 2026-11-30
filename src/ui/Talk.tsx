@@ -6,7 +6,9 @@ import { COMMAND_SAY, COMMANDS, matchCommand } from '../lib/commands';
 import { cleanCandidate, cleanName, spelledName } from '../lib/fields';
 import { formatTranscript } from '../lib/math';
 import { turns, type HearOptions } from '../voice/converse';
-import { live, recorder, speaker, type Settings } from '../voice/instance';
+import { live, recorder, speaker, sttModelFor, type Settings } from '../voice/instance';
+import { modelsFor } from '../voice/types';
+import { LoadCard } from './LoadCard';
 import { loadVoices } from '../voice/loader';
 import { useTurnKeys } from './useTurnKeys';
 import { speakPieces } from './speech';
@@ -231,15 +233,18 @@ export function Talk({ exam, settings, onSettings, student, onDone }: Props) {
   return (
     <main className="talk" aria-labelledby="talk-h">
       <h1 id="talk-h">Sign in by voice</h1>
-      <p className="hint">
-        {langInfo(settings.lang).native} · {exam.title}
+      <p className="hint chips">
+        <span className="chip">{langInfo(settings.lang).native}</span>
+        <span className="chip">{exam.title}</span>
       </p>
       <StatusLight state={state} level={level} />
       {loading !== null && (
-        <label className="progress">
-          Loading voice: {loading}%
-          <progress max={100} value={loading} />
-        </label>
+        <LoadCard
+          title="Loading the voice"
+          percent={loading}
+          model={modelsFor(settings.lang).find((m) => m.id === sttModelFor(settings, settings.lang))?.label}
+          status="Please wait. The app talks to the student while it loads."
+        />
       )}
       <dl className="who-card">
         <dt>Name</dt>
