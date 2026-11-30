@@ -1,10 +1,13 @@
-import { useEffect, useRef, useState } from 'react';
-import { SAMPLE_EXAM } from '../exam/sample';
+// Helper page. A teacher or invigilator picks the paper and the language, then presses Start once.
+// After that the student needs no keys: the app talks them through everything.
+import { useEffect, useState } from 'react';
+import { SAMPLE_EXAMS } from '../exam/sample';
 import { parseExam, type Exam } from '../exam/types';
-import { STT_MODELS, type SttModelId } from '../voice/types';
-import { KOKORO_VOICES, getStt, hasWebGpu, recorder, speaker, type Settings } from '../voice/instance';
+import { LANGS, langInfo, type Lang } from '../lib/i18n';
+import { modelsFor } from '../voice/types';
+import { KOKORO_VOICES, hasWebGpu, live, speaker, sttModelFor, type Settings } from '../voice/instance';
+import { loadVoices, preload } from '../voice/loader';
 import type { Progress } from '../voice/engine';
-import { VoiceForm } from './VoiceForm';
 
 interface Props {
   settings: Settings;
@@ -19,122 +22,105 @@ const mb = (n: number) => `${(n / 1e6).toFixed(0)} MB`;
 export function Setup({ settings, onSettings, onStart, announce }: Props) {
   const [name, setName] = useState('');
   const [candidate, setCandidate] = useState('');
-  const [exam, setExam] = useState<Exam>(SAMPLE_EXAM);
+  const [exam, setExam] = useState<Exam>(SAMPLE_EXAMS.find((e) => e.id === 'quick-demo') ?? SAMPLE_EXAMS[0]);
   const [examError, setExamError] = useState('');
-  const [sttP, setSttP] = useState<Progress | null>(null);
-  const [ttsP, setTtsP] = useState<Progress | null>(null);
-  const [state, setState] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle');
+  const [prog, setProg] = useState<Progress | null>(null);
+  const [state, setState] = useState<'idle' | 'loading' | 'error'>('idle');
   const [error, setError] = useState('');
-  const [micOk, setMicOk] = useState<boolean | null>(null);
-  const lastSpoken = useRef(0);
   const gpu = hasWebGpu();
+  // Start downloading the models for this language now, while the helper reads the page.
+  useEffect(() => {
+    const t = setTimeout(() => preload(settings), 400);
+    return () => clearTimeout(t);
+  }, [settings.lang, settings.preferGpu, settings.ttsEngine, settings.sttModels]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const set = <K extends keyof Settings>(k: K, v: Settings[K]) => onSettings({ ...settings, [k]: v });
 
-  useEffect(() => {
-    speaker.engine = settings.ttsEngine;
-    speaker.voice = settings.voice;
-    speaker.rate = settings.rate;
-  }, [settings]);
+  const pickExam = (e: Exam) => {
+    setExam(e);
+    // The paper's language is the best first guess. The student can change it by voice.
+    if (e.lang && e.lang !== settings.lang) set('lang', e.lang);
+  };
 
-  async function loadAll() {
+  async function start() {
     setState('loading');
     setError('');
-    void announce('Loading the voice models. This can take a minute the first time. After that, they load from this device.', true);
+    live.settings = settings;
+    speaker.lang = settings.lang;
     try {
-      try {
-        await recorder.init();
-        setMicOk(true);
-      } catch {
-        setMicOk(false);
-        throw new Error('The microphone is not available. Allow microphone access for this page, then try again.');
-      }
-      const stt = getStt();
-      stt.onProgress = (p) => {
-        setSttP(p);
-        const now = Date.now();
-        if (now - lastSpoken.current > 20000 && p.total) {
-          lastSpoken.current = now;
-          void announce(`Loading. ${pct(p)} percent.`, true);
-        }
-      };
-      speaker.onProgress = setTtsP;
-      const tasks: Promise<unknown>[] = [stt.load(settings.sttModel, settings.preferGpu)];
-      if (settings.ttsEngine === 'kokoro') {
-        // Kokoro is not required. If it fails, the system voice is used.
-        tasks.push(
-          speaker.loadKokoro(settings.preferGpu).catch(() => {
-            speaker.engine = 'system';
-            void announce('The natural voice did not load. The app uses the system voice.', false);
-          }),
-        );
-      }
-      await Promise.all(tasks);
-      setState('ready');
-      void announce(`The voice is ready. Speech model runs on ${stt.device === 'webgpu' ? 'the graphics card' : 'the processor'}.`, false);
+      await loadVoices(settings, setProg);
+      onStart(exam, { name: name.trim(), candidate: candidate.trim() });
     } catch (e) {
       setState('error');
       const msg = (e as Error).message || String(e);
       setError(msg);
-      void announce(`Error. ${msg} Press Enter to try again.`, true);
+      void announce(`Error. ${msg}`, true);
     }
   }
 
   async function onFile(f: File | undefined) {
     setExamError('');
     if (!f) return;
-    if (f.size > 1_000_000) {
-      setExamError('The file is too large. The maximum is 1 MB.');
-      return;
-    }
+    if (f.size > 1_000_000) return setExamError('The file is too large. The maximum is 1 MB.');
     try {
-      const ex = parseExam(JSON.parse(await f.text()));
-      setExam(ex);
-      void announce(`Exam loaded: ${ex.title}. ${ex.questions.length} questions.`, true);
+      pickExam(parseExam(JSON.parse(await f.text())));
     } catch (e) {
       setExamError((e as Error).message);
     }
   }
 
-  const modelInfo = STT_MODELS.find((m) => m.id === settings.sttModel);
+  const model = sttModelFor(settings, settings.lang);
+  const models = modelsFor(settings.lang);
+  const info = models.find((m) => m.id === model);
 
   return (
     <main className="setup" aria-labelledby="setup-title">
       <h1 id="setup-title">Scribeless</h1>
       <p className="lead">
-        Write your exam by voice. You speak. The app writes your exact words and reads them back. Spoken maths becomes LaTeX by fixed rules.
-        Your audio stays on this device.
-      </p>
-      <p className="lead">
-        <strong>Student:</strong> press <kbd>Enter</kbd>. The app then talks you through sign-in and a short guide. <strong>Helper:</strong> you can
-        change the options below first.
+        An exam scribe you talk to. The app reads each question aloud. The student answers by speaking — in English, Hindi, Kannada, Tamil or
+        Telugu. The app writes the exact words, reads them back, and turns spoken maths into LaTeX by fixed rules. No keyboard needed.
       </p>
 
-      <section aria-labelledby="who">
-        <h2 id="who">1. Candidate</h2>
-        <div className="row">
-          <label>
-            Name
-            <input value={name} maxLength={80} onChange={(e) => setName(e.target.value)} autoComplete="off" />
+      <section aria-labelledby="go">
+        <h2 id="go">Start</h2>
+        <p>
+          <strong>{exam.title}</strong> · {exam.questions.length} questions · {exam.durationMinutes} min · language: {langInfo(settings.lang).native}
+        </p>
+        <button className="primary big" autoFocus onClick={start} disabled={state === 'loading'}>
+          {state === 'loading' ? `Loading the voice… ${pct(prog)}%` : 'Start (Enter) — then just talk'}
+        </button>
+        {state === 'loading' && (
+          <label className="progress">
+            {prog?.total ? `${mb(prog.loaded)} of ${mb(prog.total)}. The first time takes one or two minutes; after that it loads from this device.` : 'Preparing…'}
+            <progress max={100} value={pct(prog)} />
           </label>
-          <label>
-            Candidate number
-            <input value={candidate} maxLength={40} onChange={(e) => setCandidate(e.target.value)} autoComplete="off" />
-          </label>
-        </div>
+        )}
+        {error && (
+          <p role="alert" className="error">
+            {error}
+          </p>
+        )}
       </section>
 
       <section aria-labelledby="ex">
-        <h2 id="ex">2. Exam</h2>
-        <p>
-          <strong>{exam.title}</strong> — {exam.questions.length} questions, {exam.durationMinutes} minutes.
-        </p>
+        <h2 id="ex">1. Paper</h2>
+        <label>
+          Demo paper
+          <select value={SAMPLE_EXAMS.includes(exam) ? exam.id : ''} onChange={(e) => pickExam(SAMPLE_EXAMS.find((x) => x.id === e.target.value) ?? exam)}>
+            {!SAMPLE_EXAMS.includes(exam) && <option value="">{exam.title} (from file)</option>}
+            {SAMPLE_EXAMS.map((e) => (
+              <option key={e.id} value={e.id}>
+                {e.title} — {e.questions.length} questions
+              </option>
+            ))}
+          </select>
+        </label>
         <label className="file">
-          Load an exam file (JSON) from the teacher
+          Or load the teacher's exam file (JSON)
           <input type="file" accept="application/json,.json" onChange={(e) => onFile(e.target.files?.[0])} />
         </label>
         <p className="hint">
-          See the <a href={`${import.meta.env.BASE_URL}sample-exam.json`}>example exam file</a>.
+          Question types: written (with spoken maths), multiple choice, true/false. See the <a href={`${import.meta.env.BASE_URL}sample-exam.json`}>example file</a>.
         </p>
         {examError && (
           <p role="alert" className="error">
@@ -143,29 +129,67 @@ export function Setup({ settings, onSettings, onStart, announce }: Props) {
         )}
       </section>
 
-      <section aria-labelledby="voice">
-        <h2 id="voice">3. Voice</h2>
-        <div className="grid">
+      <section aria-labelledby="lang">
+        <h2 id="lang">2. Language</h2>
+        <div className="row">
           <label>
-            Speech-to-text model
-            <select value={settings.sttModel} disabled={state === 'loading'} onChange={(e) => set('sttModel', e.target.value as SttModelId)}>
-              {STT_MODELS.map((m) => (
-                <option key={m.id} value={m.id} disabled={m.gpuOnly && !gpu}>
-                  {m.label} — {m.size}
-                  {m.gpuOnly && !gpu ? ' (no GPU found)' : ''}
+            Student's language (questions are read in it; answers are written in it)
+            <select value={settings.lang} onChange={(e) => set('lang', e.target.value as Lang)}>
+              {LANGS.map((l) => (
+                <option key={l.code} value={l.code}>
+                  {l.native} — {l.name}
                 </option>
               ))}
             </select>
           </label>
           <label className="check">
-            <input type="checkbox" checked={settings.preferGpu} onChange={(e) => set('preferGpu', e.target.checked)} />
-            Use the graphics card (WebGPU) {gpu ? '— found' : '— not found, uses processor'}
+            <input type="checkbox" checked={settings.askLanguage} onChange={(e) => set('askLanguage', e.target.checked)} />
+            Also ask the student to choose the language by voice
+          </label>
+        </div>
+      </section>
+
+      <section aria-labelledby="who">
+        <h2 id="who">3. Candidate (optional)</h2>
+        <p className="hint">If you type these, the app only asks the student to confirm them. If empty, the app asks by voice.</p>
+        <div className="row">
+          <label>
+            Name
+            <input value={name} maxLength={80} onChange={(e) => setName(e.target.value)} autoComplete="off" />
           </label>
           <label>
-            Read-back voice
+            Roll number
+            <input value={candidate} maxLength={40} onChange={(e) => setCandidate(e.target.value)} autoComplete="off" />
+          </label>
+        </div>
+      </section>
+
+      <details className="setup-adv">
+        <summary>
+          <h2>4. Voice and speech models</h2>
+        </summary>
+        <div className="grid">
+          <label>
+            Speech-to-text model for {langInfo(settings.lang).name}
+            <select value={model} onChange={(e) => set('sttModels', { ...settings.sttModels, [settings.lang]: e.target.value })}>
+              {models.map((m) => (
+                <option key={m.id} value={m.id} disabled={m.gpuOnly && !(gpu && settings.preferGpu)}>
+                  {m.label} — {m.size}
+                  {m.gpuOnly && !gpu ? ' (needs a graphics card)' : ''}
+                </option>
+              ))}
+            </select>
+            {info && <span className="hint">Source: {info.source}. Runs in this browser; audio stays on this device.</span>}
+          </label>
+          <label className="check">
+            <input type="checkbox" checked={settings.preferGpu} onChange={(e) => set('preferGpu', e.target.checked)} />
+            Use the graphics card (WebGPU) {gpu ? '— found' : '— not found'}
+          </label>
+          <label>
+            English voice
             <select value={settings.ttsEngine} onChange={(e) => set('ttsEngine', e.target.value as Settings['ttsEngine'])}>
-              <option value="kokoro">Kokoro natural voice (open source; about 330 MB with GPU, 90 MB without)</option>
-              <option value="system">System voice (fast, no download)</option>
+              <option value="kokoro">Kokoro natural voice (open source)</option>
+              <option value="system">System voice (can be Indian English; no download)</option>
             </select>
           </label>
           {settings.ttsEngine === 'kokoro' && (
@@ -181,60 +205,58 @@ export function Setup({ settings, onSettings, onStart, announce }: Props) {
             </label>
           )}
           <label>
+            Hindi / Kannada / Tamil / Telugu voice
+            <select value={settings.indicVoice} onChange={(e) => set('indicVoice', e.target.value as Settings['indicVoice'])}>
+              <option value="auto">Auto: the device's Indian voice if it has one, else MMS-TTS</option>
+              <option value="mms">MMS-TTS (Meta, open weights, in the browser; slower on old devices)</option>
+              <option value="system">System voice</option>
+              <option value="sarvam" disabled={!settings.sarvamKey}>
+                Sarvam Bulbul (cloud, needs key)
+              </option>
+            </select>
+          </label>
+          <label>
+            Pause that ends an answer: {(settings.pauseMs / 1000).toFixed(1)} s
+            <input type="range" min={1000} max={4000} step={250} value={settings.pauseMs} onChange={(e) => set('pauseMs', Number(e.target.value))} />
+          </label>
+          <label>
             Speech rate: {settings.rate.toFixed(1)}
             <input type="range" min={0.6} max={1.8} step={0.1} value={settings.rate} onChange={(e) => set('rate', Number(e.target.value))} />
           </label>
           <label className="check">
+            <input type="checkbox" checked={settings.bargeIn} onChange={(e) => set('bargeIn', e.target.checked)} />
+            Stop the voice when the student talks over it (best with a headset)
+          </label>
+          <label className="check">
             <input type="checkbox" checked={settings.readBackEach} onChange={(e) => set('readBackEach', e.target.checked)} />
-            Read back each part after I speak
+            Read back each part
           </label>
           <label className="check">
             <input type="checkbox" checked={settings.largeText} onChange={(e) => set('largeText', e.target.checked)} />
             Large text
           </label>
         </div>
-        {modelInfo && <p className="hint">The first load downloads {modelInfo.size} from Hugging Face. The browser keeps it for next time.</p>}
-      </section>
-
-      <section aria-labelledby="go">
-        <h2 id="go">4. Start and voice sign-in</h2>
-        {state !== 'ready' && (
-          <button className="primary big" autoFocus onClick={loadAll} disabled={state === 'loading'}>
-            {state === 'loading' ? 'Loading…' : 'Start: press Enter to load the voice'}
-          </button>
-        )}
-        {state === 'loading' && (
-          <div className="progress">
-            <label>
-              Speech-to-text: {pct(sttP)}% {sttP?.total ? `(${mb(sttP.loaded)} of ${mb(sttP.total)})` : ''}
-              <progress max={100} value={pct(sttP)} />
-            </label>
-            {settings.ttsEngine === 'kokoro' && (
-              <label>
-                Voice: {pct(ttsP)}%
-                <progress max={100} value={pct(ttsP)} />
-              </label>
-            )}
-          </div>
-        )}
-        {micOk === false && <p className="error">Microphone access is blocked.</p>}
-        {error && (
-          <p role="alert" className="error">
-            {error}
-          </p>
-        )}
-        {state === 'ready' && (
-          <VoiceForm
-            name={name}
-            candidate={candidate}
-            setName={setName}
-            setCandidate={setCandidate}
-            examTitle={exam.title}
-            announce={announce}
-            onDone={() => onStart(exam, { name: name.trim(), candidate: candidate.trim() })}
-          />
-        )}
-      </section>
+        <h3>Optional: Sarvam AI cloud speech</h3>
+        <p className="hint">
+          Sarvam's models are trained on Indian speech. They need an API key (sign-up gives free credits). <strong>When on, the student's audio is sent
+          to Sarvam's servers.</strong> Off by default. The key is kept only in this browser. The local open-source model stays loaded as the backup.
+        </p>
+        <div className="grid">
+          <label>
+            Sarvam API key
+            <input type="password" value={settings.sarvamKey} autoComplete="off" onChange={(e) => set('sarvamKey', e.target.value.trim())} />
+          </label>
+          <label className="check">
+            <input
+              type="checkbox"
+              disabled={!settings.sarvamKey}
+              checked={settings.sttEngine === 'sarvam'}
+              onChange={(e) => set('sttEngine', e.target.checked ? 'sarvam' : 'local')}
+            />
+            Use Sarvam Saaras v4 for speech-to-text
+          </label>
+        </div>
+      </details>
     </main>
   );
 }

@@ -97,15 +97,15 @@
 <section class="slide title-slide">
   <div class="kicker">Hackathon submission</div>
   <h1>Scribeless</h1>
-  <p class="tag">A digital exam scribe for blind and low-vision students. The student speaks. The app writes the exact words.</p>
-  <p>Open source. No API keys. Audio stays on the device.</p>
+  <p class="tag">An exam scribe you talk to. The student answers by speaking, in English, Hindi, Kannada, Tamil or Telugu. The app writes the exact words.</p>
+  <p>No keyboard. Open-source models in the browser. No API keys. Audio stays on the device.</p>
   <div class="footer"><span>Scribeless</span><span>1 / 12</span></div>
 </section>
 
 <!-- 2 Problem -->
 <section class="slide">
   <div class="kicker">Problem</div>
-  <h1>Blind students depend on a human scribe in exams</h1>
+  <h1>Students who cannot write depend on a human scribe in exams</h1>
   <div class="cols">
     <div class="col">
       <h2>Human scribes</h2>
@@ -122,6 +122,7 @@
         <li>Maths is the hardest part. Maths notation is visual.</li>
         <li>Dictation tools correct and rewrite words. Exams do not allow this.</li>
         <li>Dictation tools cannot write maths.</li>
+        <li>English-only models fail on Indian accents and Indian names, and do not speak Hindi, Kannada, Tamil or Telugu.</li>
       </ul>
     </div>
   </div>
@@ -137,7 +138,8 @@
     <li>Spoken maths becomes LaTeX. Fixed, published rules do this.</li>
     <li>The app never rewrites, summarises, or improves the words of the student.</li>
     <li>This rule protects exam integrity.</li>
-    <li>The student controls all steps by voice and two keys. Sign-in and a short spoken guide come before the exam.</li>
+    <li>It is a conversation. The app asks; the student answers. Sign-in, navigation and "finish exam" are all spoken. No keys to learn.</li>
+    <li>Five languages: English (India), Hindi, Kannada, Tamil, Telugu.</li>
     <li>The student exports the answer sheet as LaTeX, HTML, or print.</li>
   </ul>
   <div class="footer"><span>Scribeless</span><span>3 / 12</span></div>
@@ -146,22 +148,22 @@
 <!-- 4 How it works -->
 <section class="slide">
   <div class="kicker">How it works</div>
-  <h1>Five steps. All steps run in the browser.</h1>
+  <h1>Listen, write, read back. All in the browser.</h1>
   <div class="steps">
-    <div class="step"><div class="n">STEP 1</div><h3>Record</h3><p>The microphone records the answer. The app keeps the audio for review.</p></div>
-    <div class="step"><div class="n">STEP 2</div><h3>Transcribe</h3><p>Open-source Whisper changes speech to text in the browser. It uses WebGPU or WASM.</p></div>
-    <div class="step"><div class="n">STEP 3</div><h3>Format</h3><p>A rule-based formatter keeps text verbatim. It changes spoken maths to LaTeX.</p></div>
-    <div class="step"><div class="n">STEP 4</div><h3>Read back</h3><p>Kokoro-82M text-to-speech reads the answer. The system voice is the fallback.</p></div>
+    <div class="step"><div class="n">STEP 1</div><h3>Listen</h3><p>Hands-free: a voice detector finds the end of each answer. The app keeps the audio for review.</p></div>
+    <div class="step"><div class="n">STEP 2</div><h3>Transcribe</h3><p>Whisper, with Indian-speech fine-tunes for Hindi and Kannada, and a context prompt for names and subject words.</p></div>
+    <div class="step"><div class="n">STEP 3</div><h3>Decide</h3><p>A whole-take command ("next question", "अगला प्रश्न") runs. Anything else is written verbatim; maths becomes LaTeX.</p></div>
+    <div class="step"><div class="n">STEP 4</div><h3>Read back</h3><p>Kokoro (English) and MMS-TTS (Indian languages) read the answer back.</p></div>
     <div class="step"><div class="n">STEP 5</div><h3>Export</h3><p>KaTeX shows the maths. The student exports LaTeX, HTML, or print.</p></div>
   </div>
   <div class="cols" style="margin-top:26px; gap:30px;">
     <div class="col">
-      <h2>Models you can select</h2>
-      <ul><li>Whisper base.en, small.en, or large-v3-turbo.</li><li>Transformers.js runs the models.</li></ul>
+      <h2>Models per language</h2>
+      <ul><li>English: Whisper large-v3-turbo. Hindi / Kannada: IIT Madras Whisper fine-tunes. Tamil / Telugu: turbo.</li><li>Optional: Sarvam Saaras v4 and Bulbul (cloud, with the school's own key).</li></ul>
     </div>
     <div class="col">
-      <h2>Two keys, two jobs</h2>
-      <ul><li>Hold Space to speak the answer. The app never reads an answer as a command.</li><li>Hold Ctrl to speak a command, for example "read question", "next question" or "end exam". Commands are never written in the answer.</li></ul>
+      <h2>Talk, do not type</h2>
+      <ul><li>The app never listens while it speaks, and confirms names and "finish exam" with yes / no.</li><li>Keys are optional: hold Space = answer, hold Ctrl = command, for a noisy room.</li></ul>
     </div>
   </div>
   <div class="footer"><span>Scribeless</span><span>4 / 12</span></div>
@@ -236,6 +238,8 @@
     <tbody>
       <tr><td>Whisper (OpenAI)</td><td>MIT</td><td>Open weights. We mirror them. We can use whisper.cpp or faster-whisper.</td></tr>
       <tr><td>Kokoro-82M TTS</td><td>Apache-2.0</td><td>We can use Piper TTS. The system voice is a built-in fallback.</td></tr>
+      <tr><td>Indian-language models (vasista22 Whisper fine-tunes, MMS-TTS)</td><td>Apache-2.0 / CC-BY-NC</td><td>Open weights, we mirror them. For commercial use we replace MMS-TTS with AI4Bharat Indic-TTS or system voices.</td></tr>
+      <tr><td>Sarvam AI (optional)</td><td>Paid API, Rs 0.49/min STT</td><td>Off by default. If it gets costly or stops, the local open-source model is already loaded as the backup.</td></tr>
       <tr><td>Transformers.js, ONNX Runtime Web</td><td>Apache-2.0, MIT</td><td>We can run a local server for the exam centre.</td></tr>
       <tr><td>KaTeX</td><td>MIT</td><td>We bundle it with the app. It needs no network.</td></tr>
       <tr><td>Hugging Face Hub (model download)</td><td>Hosting</td><td>We self-host the models. The Docker image can include them.</td></tr>
@@ -291,7 +295,7 @@
   <div class="phases">
     <div class="phase">
       <h2>Now</h2>
-      <ul><li>Verbatim dictation and read-back.</li><li>Spoken maths to LaTeX.</li><li>Voice sign-in, spoken guide, Space for answers, Ctrl for voice commands, earcons, aria-live messages.</li><li>High contrast, large text, autosave.</li></ul>
+      <ul><li>Verbatim dictation and read-back.</li><li>Spoken maths to LaTeX.</li><li>Hands-free conversation: voice sign-in, guide, commands. English, Hindi, Kannada, Tamil, Telugu. Multiple choice and true/false.</li><li>High contrast, large text, autosave.</li></ul>
     </div>
     <div class="phase">
       <h2>Next</h2>
@@ -299,7 +303,7 @@
     </div>
     <div class="phase">
       <h2>Later</h2>
-      <ul><li>Hindi and other Indian languages with multilingual Whisper.</li><li>More maths, for example matrices.</li><li>Chemistry notation.</li></ul>
+      <ul><li>More Indian languages (Marathi, Bengali, Malayalam) and AI4Bharat IndicConformer models.</li><li>Native-speaker review of all prompts.</li><li>More maths, for example matrices.</li><li>Chemistry notation.</li></ul>
     </div>
   </div>
   <div class="footer"><span>Scribeless</span><span>11 / 12</span></div>
@@ -309,7 +313,7 @@
 <section class="slide title-slide">
   <div class="kicker">Summary</div>
   <h1 style="font-size:64px;">Scribeless</h1>
-  <p class="tag" style="font-size:28px;">Verbatim text. Fixed maths rules. Audio stays on the device. No cost for each use. Works offline. Open source.</p>
+  <p class="tag" style="font-size:28px;">Just talk. Five Indian languages. Verbatim text. Fixed maths rules. Audio stays on the device. No cost for each use. Open source.</p>
   <div class="links">
     <p>GitHub: <span class="mono">https://github.com/Nikhil-Nagendra/scribeless</span></p>
     <p>Live demo: <span class="mono">https://nikhil-nagendra.github.io/scribeless/</span></p>

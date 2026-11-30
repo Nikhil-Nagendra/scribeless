@@ -1,10 +1,33 @@
 {
-  "id": "custom-example",
-  "title": "Example exam file",
-  "durationMinutes": 30,
-  "instructions": "This is an example. A teacher can make a file like this and load it.",
+  "id": "quick-demo",
+  "title": "Quick demo (3 questions)",
+  "subject": "General",
+  "lang": "en",
+  "durationMinutes": 10,
+  "instructions": "This is a short demo. It has 3 questions. You can answer by speaking. For the multiple choice question, say the option letter. For example, say \"C\". For the maths question, say the maths in words. For example, say \"y equals 7\".",
   "questions": [
-    { "id": "q1", "text": "Simplify $\\frac{a^{2} - b^{2}}{a - b}$.", "marks": 2 },
-    { "id": "q2", "text": "Write two sentences about the water cycle.", "marks": 3 }
+    {
+      "id": "q1",
+      "type": "mcq",
+      "text": "Which planet is known as the Red Planet?",
+      "options": [
+        "Mercury",
+        "Venus",
+        "Mars",
+        "Jupiter"
+      ],
+      "marks": 1
+    },
+    {
+      "id": "q2",
+      "text": "Solve for $x$: $2x + 3 = 11$. Show your working.",
+      "spoken": "Solve for x: 2 x plus 3 equals 11. Show your working.",
+      "marks": 2
+    },
+    {
+      "id": "q3",
+      "text": "In two or three sentences, describe your favourite festival.",
+      "marks": 2
+    }
   ]
 }

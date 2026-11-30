@@ -1,5 +1,7 @@
 // Voice engine. It owns the speech-to-text and text-to-speech workers.
-import type { SttModelId, SttResponse, TtsResponse } from './types';
+import type { MmsResponse, SttModelId, SttResponse, TtsResponse } from './types';
+import type { Lang } from '../lib/i18n';
+import { sarvamSpeak } from './sarvam';
 
 export type Progress = { loaded: number; total: number };
 
@@ -39,21 +41,35 @@ export class SttClient {
     };
   }
 
+  private loading: { key: string; p: Promise<void> } | null = null;
+
+  /** Load a model. Calls with the same model share one load (preload on page open, then Start). */
   load(model: SttModelId, preferGpu: boolean): Promise<void> {
-    return new Promise((resolve, reject) => {
-      this.loadWaiter = { resolve, reject };
-      this.worker.postMessage({ type: 'load', model, preferGpu });
+    const key = `${model}|${preferGpu}`;
+    if (this.loading?.key === key) return this.loading.p;
+    const run = () =>
+      new Promise<void>((resolve, reject) => {
+        this.loadWaiter = { resolve, reject };
+        this.worker.postMessage({ type: 'load', model, preferGpu });
+      });
+    // One load at a time in the worker.
+    const prev = this.loading?.p.catch(() => undefined) ?? Promise.resolve();
+    const p = prev.then(run);
+    this.loading = { key, p };
+    p.catch(() => {
+      if (this.loading?.p === p) this.loading = null;
     });
+    return p;
   }
 
   /** Transcribe one take. Calls run one at a time, in order. */
-  transcribe(audio: Float32Array): Promise<{ text: string; ms: number }> {
+  transcribe(audio: Float32Array, lang = 'en', prompt?: string): Promise<{ text: string; ms: number }> {
     const run = () =>
       new Promise<{ text: string; ms: number }>((resolve, reject) => {
         if (!this.model) return reject(new Error('Speech model is not loaded'));
         const id = this.nextId++;
         this.pending.set(id, { resolve, reject });
-        this.worker.postMessage({ type: 'transcribe', id, audio, model: this.model }, [audio.buffer]);
+        this.worker.postMessage({ type: 'transcribe', id, audio, lang, prompt }, [audio.buffer]);
       });
     const job = this.queue.then(run, run);
     this.queue = job.catch(() => undefined);
@@ -61,17 +77,56 @@ export class SttClient {
   }
 }
 
-/** Speaker. Uses Kokoro when it is ready. Uses the system voice before that, or if Kokoro fails. */
+export type Segment = { text: string; indic: boolean };
+
+const INDIC = /[\u0900-\u097F\u0B80-\u0BFF\u0C00-\u0C7F\u0C80-\u0CFF]/;
+
+/** Split text into runs of Indian script and runs of Latin script and digits. Pure; tested. */
+export function splitScripts(text: string): Segment[] {
+  const out: Segment[] = [];
+  for (const tok of text.split(/(\s+)/)) {
+    if (!tok) continue;
+    const ws = /^\s+$/.test(tok);
+    const indic = INDIC.test(tok);
+    const last = out[out.length - 1];
+    if (last && (ws || last.indic === indic)) last.text += tok;
+    else out.push({ text: tok, indic });
+  }
+  return out.map((s) => ({ ...s, text: s.text.trim() })).filter((s) => /[\p{L}\p{N}]/u.test(s.text));
+}
+
+/** True when the device has a voice for this language (for example Lekha for Hindi on a Mac). */
+export function hasSystemVoice(lang: Lang): boolean {
+  if (typeof window === 'undefined' || !('speechSynthesis' in window)) return false;
+  const code = BCP[lang];
+  return window.speechSynthesis.getVoices().some((v) => v.lang.replace('_', '-') === code);
+}
+
+const BCP: Record<Lang, string> = { en: 'en-IN', hi: 'hi-IN', kn: 'kn-IN', ta: 'ta-IN', te: 'te-IN' };
+
+/**
+ * Speaker. English: Kokoro (open-source) or the system voice (can be Indian English).
+ * Indian languages: MMS-TTS (open-source, in the browser), the system voice, or Sarvam (cloud, opt-in).
+ * Mixed text is split by script, so English words and digits in a Hindi sentence are still spoken.
+ */
 export class Speaker {
   private worker: Worker | null = null;
+  private mms: Worker | null = null;
   private ctx: AudioContext | null = null;
   private nextId = 1;
   private currentId = 0;
+  private token = 0;
   private playHead = 0;
   private sources: AudioBufferSourceNode[] = [];
   private doneWaiters = new Map<number, () => void>();
+  private mmsWaiters = new Map<number, { resolve: (a: { audio: Float32Array; sampleRate: number }) => void; reject: (e: Error) => void }>();
+  private mmsLoad: { resolve: () => void; reject: (e: Error) => void } | null = null;
+  private mmsReady = new Set<Lang>();
   kokoroReady = false;
   engine: 'kokoro' | 'system' = 'kokoro';
+  indicEngine: 'auto' | 'mms' | 'system' | 'sarvam' = 'auto';
+  sarvamKey = '';
+  lang: Lang = 'en';
   voice = 'af_heart';
   rate = 1;
   onProgress: ((p: Progress) => void) | null = null;
@@ -79,9 +134,23 @@ export class Speaker {
   private loadWaiter: { resolve: () => void; reject: (e: Error) => void } | null = null;
   private lastChunkEnd = new Map<number, number>();
   private currentText = '';
+  private speaking = false;
+
+  get busy() {
+    return this.speaking;
+  }
+
+  private kokoroLoading: Promise<void> | null = null;
 
   loadKokoro(preferGpu: boolean): Promise<void> {
     if (this.kokoroReady) return Promise.resolve();
+    if (this.kokoroLoading) return this.kokoroLoading;
+    this.kokoroLoading = this.startKokoro(preferGpu);
+    this.kokoroLoading.catch(() => (this.kokoroLoading = null));
+    return this.kokoroLoading;
+  }
+
+  private startKokoro(preferGpu: boolean): Promise<void> {
     if (!this.worker) {
       this.worker = new Worker(new URL('./tts.worker.ts', import.meta.url), { type: 'module' });
       this.worker.onmessage = (e: MessageEvent<TtsResponse>) => this.onMessage(e.data);
@@ -89,6 +158,50 @@ export class Speaker {
     return new Promise((resolve, reject) => {
       this.loadWaiter = { resolve, reject };
       this.worker!.postMessage({ type: 'load', preferGpu });
+    });
+  }
+
+  /** Load the open-source voice for an Indian language. */
+  private mmsLoading = new Map<Lang, Promise<void>>();
+
+  loadMms(lang: Lang): Promise<void> {
+    if (lang === 'en' || this.mmsReady.has(lang)) return Promise.resolve();
+    const have = this.mmsLoading.get(lang);
+    if (have) return have;
+    const p = this.startMms(lang);
+    this.mmsLoading.set(lang, p);
+    p.catch(() => this.mmsLoading.delete(lang));
+    return p;
+  }
+
+  private startMms(lang: Lang): Promise<void> {
+    if (!this.mms) {
+      this.mms = new Worker(new URL('./mms.worker.ts', import.meta.url), { type: 'module' });
+      this.mms.onmessage = (e: MessageEvent<MmsResponse>) => {
+        const m = e.data;
+        if (m.type === 'progress') this.onProgress?.(m);
+        else if (m.type === 'ready') {
+          this.mmsReady.add(m.lang);
+          this.mmsLoad?.resolve();
+          this.mmsLoad = null;
+        } else if (m.type === 'audio') {
+          this.mmsWaiters.get(m.id)?.resolve(m);
+          this.mmsWaiters.delete(m.id);
+        } else if (m.type === 'error') {
+          const err = new Error(m.message);
+          if (m.id === undefined) {
+            this.mmsLoad?.reject(err);
+            this.mmsLoad = null;
+          } else {
+            this.mmsWaiters.get(m.id)?.reject(err);
+            this.mmsWaiters.delete(m.id);
+          }
+        }
+      };
+    }
+    return new Promise((resolve, reject) => {
+      this.mmsLoad = { resolve, reject };
+      this.mms!.postMessage({ type: 'load', lang });
     });
   }
 
@@ -112,7 +225,7 @@ export class Speaker {
         this.loadWaiter = null;
       } else if (m.id === this.currentId) {
         // Kokoro failed on this text. Say it with the system voice so the student still hears it.
-        this.systemSay(m.id, this.currentText);
+        this.systemSay(m.id, this.currentText, 'en');
       }
     }
   }
@@ -127,6 +240,11 @@ export class Speaker {
     const ctx = this.audio();
     const buf = ctx.createBuffer(1, pcm.length, rate);
     buf.copyToChannel(new Float32Array(pcm), 0);
+    this.scheduleBuffer(id, buf);
+  }
+
+  private scheduleBuffer(id: number, buf: AudioBuffer) {
+    const ctx = this.audio();
     const src = ctx.createBufferSource();
     src.buffer = buf;
     src.connect(ctx.destination);
@@ -141,14 +259,13 @@ export class Speaker {
   }
 
   private finish(id: number) {
-    if (id !== this.currentId) return;
-    this.onSpeaking?.(false);
     this.doneWaiters.get(id)?.();
     this.doneWaiters.delete(id);
   }
 
   /** Stop all speech now. */
   stop() {
+    this.token++;
     const old = this.currentId;
     this.currentId = 0;
     this.worker?.postMessage({ type: 'cancel' });
@@ -164,38 +281,128 @@ export class Speaker {
     if ('speechSynthesis' in window) window.speechSynthesis.cancel();
     this.doneWaiters.get(old)?.();
     this.doneWaiters.delete(old);
-    this.onSpeaking?.(false);
+    if (this.speaking) {
+      this.speaking = false;
+      this.onSpeaking?.(false);
+    }
   }
 
   /** Speak text. It stops any speech that is playing. Resolves when speech ends or stops. */
-  say(text: string): Promise<void> {
+  async say(text: string): Promise<void> {
     this.stop();
     const clean = text.trim();
-    if (!clean) return Promise.resolve();
+    if (!clean) return;
+    const token = this.token;
+    this.speaking = true;
+    this.onSpeaking?.(true);
+    try {
+      const lang = this.lang;
+      if (lang !== 'en' && this.indicEngine === 'sarvam' && this.sarvamKey) {
+        try {
+          await this.playWav(await sarvamSpeak(clean, lang, this.sarvamKey, this.rate), token);
+          return;
+        } catch (e) {
+          console.warn('Sarvam voice failed; using local voice', e);
+          if (token !== this.token) return;
+        }
+      }
+      const segs = lang === 'en' ? [{ text: clean, indic: false }] : splitScripts(clean);
+      for (const seg of segs) {
+        if (token !== this.token) return;
+        if (!seg.indic) await this.sayEnglish(seg.text);
+        else if (this.useMms(lang)) await this.sayMms(seg.text, lang, token);
+        else await this.sayOnce((id) => this.systemSay(id, seg.text, lang));
+      }
+    } finally {
+      if (token === this.token) {
+        this.speaking = false;
+        this.onSpeaking?.(false);
+      }
+    }
+  }
+
+  private useMms(lang: Lang): boolean {
+    if (!this.mmsReady.has(lang)) return false;
+    if (this.indicEngine === 'mms' || this.indicEngine === 'sarvam') return true;
+    return this.indicEngine === 'auto' && !hasSystemVoice(lang);
+  }
+
+  private sayOnce(run: (id: number) => void): Promise<void> {
     const id = this.nextId++;
     this.currentId = id;
-    this.currentText = clean;
-    this.onSpeaking?.(true);
     const done = new Promise<void>((resolve) => this.doneWaiters.set(id, resolve));
-    if (this.engine === 'kokoro' && this.kokoroReady && this.worker) {
-      this.audio();
-      this.worker.postMessage({ type: 'speak', id, text: clean, voice: this.voice, speed: this.rate });
-    } else {
-      this.systemSay(id, clean);
-    }
+    run(id);
     return done;
   }
 
-  private systemSay(id: number, text: string) {
+  private sayEnglish(text: string): Promise<void> {
+    return this.sayOnce((id) => {
+      this.currentText = text;
+      if (this.engine === 'kokoro' && this.kokoroReady && this.worker) {
+        this.audio();
+        this.worker.postMessage({ type: 'speak', id, text, voice: this.voice, speed: this.rate });
+      } else this.systemSay(id, text, 'en');
+    });
+  }
+
+  private async sayMms(text: string, lang: Lang, token: number): Promise<void> {
+    // Speak sentence by sentence, so the first words play soon.
+    const parts = text.match(/[^.!?।\n]+[.!?।]*/g) ?? [text];
+    const id = this.nextId++;
+    this.currentId = id;
+    const jobs = parts.map((p) => {
+      const jid = this.nextId++;
+      return new Promise<{ audio: Float32Array; sampleRate: number }>((resolve, reject) => {
+        this.mmsWaiters.set(jid, { resolve, reject });
+        this.mms!.postMessage({ type: 'speak', id: jid, lang, text: p.trim() });
+      });
+    });
+    for (const job of jobs) {
+      let a: { audio: Float32Array; sampleRate: number };
+      try {
+        a = await job;
+      } catch {
+        continue;
+      }
+      if (token !== this.token) return;
+      this.schedule(id, a.audio, a.sampleRate);
+    }
+    if (token !== this.token) return;
+    const end = this.lastChunkEnd.get(id) ?? 0;
+    await new Promise((r) => setTimeout(r, Math.max(0, (end - (this.ctx?.currentTime ?? 0)) * 1000)));
+  }
+
+  private async playWav(bytes: ArrayBuffer, token: number) {
+    const ctx = this.audio();
+    const buf = await ctx.decodeAudioData(bytes);
+    if (token !== this.token) return;
+    const id = this.nextId++;
+    this.currentId = id;
+    this.scheduleBuffer(id, buf);
+    const end = this.lastChunkEnd.get(id) ?? 0;
+    await new Promise((r) => setTimeout(r, Math.max(0, (end - ctx.currentTime) * 1000)));
+  }
+
+  private systemSay(id: number, text: string, lang: Lang) {
     if (!('speechSynthesis' in window)) {
       this.finish(id);
       return;
     }
     const u = new SpeechSynthesisUtterance(text);
     u.rate = this.rate;
-    u.lang = 'en-GB';
-    u.onend = () => this.finish(id);
-    u.onerror = () => this.finish(id);
+    u.lang = BCP[lang];
+    const voices = window.speechSynthesis.getVoices();
+    const v = voices.find((x) => x.lang.replace('_', '-') === BCP[lang]) ?? voices.find((x) => x.lang.startsWith(lang));
+    if (v) u.voice = v;
+    // Watchdog: some browsers never fire "end" (for example before the first user click).
+    // The conversation must never hang on the voice.
+    const limit = setTimeout(() => this.finish(id), 3000 + (text.length * 110) / Math.max(0.5, this.rate));
+    const done = () => {
+      clearTimeout(limit);
+      this.finish(id);
+    };
+    u.onend = done;
+    u.onerror = done;
     window.speechSynthesis.speak(u);
   }
 }
@@ -203,7 +410,7 @@ export class Speaker {
 /** Short tones. They tell the student when the microphone starts and stops. */
 export class Earcons {
   private ctx: AudioContext | null = null;
-  private tone(freqs: number[], dur = 0.09) {
+  private tone(freqs: number[], dur = 0.09, gain = 0.25) {
     if (!this.ctx) this.ctx = new AudioContext();
     const ctx = this.ctx;
     if (ctx.state === 'suspended') void ctx.resume();
@@ -214,13 +421,21 @@ export class Earcons {
       o.frequency.value = f;
       o.type = 'sine';
       g.gain.setValueAtTime(0.0001, t);
-      g.gain.exponentialRampToValueAtTime(0.25, t + 0.01);
+      g.gain.exponentialRampToValueAtTime(gain, t + 0.01);
       g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
       o.connect(g).connect(ctx.destination);
       o.start(t);
       o.stop(t + dur + 0.02);
       t += dur + 0.03;
     }
+  }
+  /** "Ting": your turn to speak. Bright and short, unlike any voice. */
+  listening() {
+    this.tone([1320, 1760], 0.06);
+  }
+  /** Soft low blip: the app hears you. */
+  heard() {
+    this.tone([392], 0.04, 0.08);
   }
   start() {
     this.tone([660, 990]);

@@ -1,0 +1,101 @@
+import { describe, expect, it } from 'vitest';
+import { COMMANDS, COMMAND_SAY, commandHelpText, matchCommand, type Command } from './commands';
+import type { Lang } from './i18n';
+
+const strict = (s: string) => matchCommand(s, { strict: true })?.command ?? null;
+const loose = (s: string) => matchCommand(s)?.command ?? null;
+
+describe('strict commands (hands-free takes)', () => {
+  it.each<[string, Command]>([
+    ['Next question.', 'next'], ['Next.', 'next'], ['Go to question 5', 'goto'], ['Read the question again please', 'read-question'],
+    ['Read my answer', 'read-answer'], ['Undo', 'undo'], ['Undo that', 'undo'], ['Delete that', 'undo'], ['Put it back', 'redo'],
+    ['How much time is left?', 'time'], ['Time left', 'time'], ['Help', 'help'], ['Finish exam', 'finish'], ['End the exam', 'finish'],
+    ['And exam.', 'finish'], ['Pause', 'pause'], ['Resume', 'resume'], ['Previous question', 'previous'], ['Go back', 'previous'],
+    ['Maths mode', 'math-mode'], ['Text mode', 'text-mode'], ['Please read the question', 'read-question'],
+    ['Can you read my answer?', 'read-answer'], ["Let's go to the next question", 'next'], ['OK, next question.', 'next'],
+    ['I want to finish the exam', 'finish'], ['Stop.', 'stop'], ['Read last part', 'read-last'], ['Play my recording', 'play-audio'],
+    ['अगला प्रश्न', 'next'], ['agla sawal', 'next'], ['ಮುಂದಿನ ಪ್ರಶ್ನೆ', 'next'], ['அடுத்த கேள்வி', 'next'], ['తదుపరి ప్రశ్న', 'next'],
+    ['తర్వాతి ప్రశ్న', 'next'], ['नेक्स्ट क्वेश्चन', 'next'], ['ನೆಕ್ಸ್ಟ್', 'next'], ['நெக்ஸ்ட்', 'next'], ['నెక్స్ట్', 'next'],
+    ['रीड क्वेश्चन', 'read-question'], ['अंडू', 'undo'], ['अगले प्रश्न पर जाओ।', 'next'], ['next question pe jao', 'next'],
+    ['कृपया प्रश्न फिर से पढ़िए', 'read-question'], ['मेरा उत्तर पढ़ो', 'read-answer'], ['पिछला सवाल', 'previous'], ['पीछे जाओ', 'previous'],
+    ['कितना टाइम बचा है?', 'time'], ['परीक्षा समाप्त करो', 'finish'], ['एग्जाम खत्म', 'finish'], ['मदद करो', 'help'],
+    ['ಪ್ರಶ್ನೆಯನ್ನು ಮತ್ತೆ ಓದಿ', 'read-question'], ['ಮುಂದಿನ ಪ್ರಶ್ನೆಗೆ ಹೋಗಿ', 'next'], ['ದಯವಿಟ್ಟು ಅಳಿಸಿ', 'undo'], ['ಹಿಂದೆ ಹೋಗಿ', 'previous'],
+    ['சரி, அடுத்த கேள்வி', 'next'], ['கேள்வியை மீண்டும் படிக்கவும்', 'read-question'], ['அடுத்த கேள்விக்கு போ', 'next'], ['தேர்வை முடிக்கவும்', 'finish'],
+    ['ప్రశ్నను మళ్ళీ చదవండి', 'read-question'], ['తదుపరి ప్రశ్నకు వెళ్ళు', 'next'], ['దయచేసి తొలగించు', 'undo'], ['వెనక్కి వెళ్ళు', 'previous'],
+  ])('%s -> %s', (raw, cmd) => expect(strict(raw)).toBe(cmd));
+
+  it.each([
+    'The time period of the pendulum is 2 seconds', 'Next, we add 5 to both sides', 'I will read the question carefully and answer',
+    'Delete the common factor from both sides', 'The answer is no', 'Help is given by the government to farmers',
+    'Go to the market and buy vegetables', 'Undo the knot by pulling the string', 'स्वतंत्रता के बाद अगला कदम था',
+    'The previous question was about cells', 'Photosynthesis needs light', 'The next step is to heat the water',
+    'Time and tide wait for none', 'Read books every day', 'प्रश्न का उत्तर है पानी', 'ಮುಂದಿನ ವರ್ಷ ಮಳೆ ಬಂತು',
+    'அடுத்த நாள் மழை பெய்தது', 'తదుపరి రోజు వర్షం పడింది', 'Math', 'Please', '',
+  ])('%s is an answer', (raw) => expect(strict(raw)).toBeNull());
+
+  it('accepts yes, no and start only as bare words', () => {
+    for (const w of ['Yes.', 'Yeah', 'OK', 'हाँ', 'हां', 'जी', 'haan', 'ಹೌದು', 'ಸರಿ', 'ஆமாம்', 'ஆம்', 'అవును', 'जी हाँ']) expect(strict(w), w).toBe('yes');
+    for (const w of ['No.', 'नहीं', 'nahi', 'ಇಲ್ಲ', 'இல்லை', 'కాదు', 'లేదు']) expect(strict(w), w).toBe('no');
+    for (const w of ['Start.', 'Begin', 'शुरू', 'शुरू करो', 'ಶುರು', 'ಪ್ರಾರಂಭ', 'தொடங்கு', 'ప్రారంభం', 'Start the exam']) expect(strict(w), w).toBe('start');
+    expect(strict('Yes, the cell wall is rigid')).toBeNull();
+    expect(strict('No plant can live without water')).toBeNull();
+    expect(strict('Start by drawing a circle')).toBeNull();
+  });
+
+  it('reads question numbers in all languages', () => {
+    const n = (s: string) => matchCommand(s, { strict: true });
+    expect(n('Go to question 5')).toEqual({ command: 'goto', n: 5 });
+    expect(n('question twelve')).toEqual({ command: 'goto', n: 12 });
+    expect(n('प्रश्न 3 पर जाओ')).toEqual({ command: 'goto', n: 3 });
+    expect(n('प्रश्न ५')).toEqual({ command: 'goto', n: 5 });
+    expect(n('सवाल नंबर तीन')).toEqual({ command: 'goto', n: 3 });
+    expect(n('prashn do par jao')).toEqual({ command: 'goto', n: 2 });
+    expect(n('पांचवां प्रश्न')).toEqual({ command: 'goto', n: 5 });
+    expect(n('ಪ್ರಶ್ನೆ ೪')).toEqual({ command: 'goto', n: 4 });
+    expect(n('ಐದನೇ ಪ್ರಶ್ನೆಗೆ ಹೋಗಿ')).toEqual({ command: 'goto', n: 5 });
+    expect(n('ಪ್ರಶ್ನೆ ಎರಡು')).toEqual({ command: 'goto', n: 2 });
+    expect(n('கேள்வி மூன்று')).toEqual({ command: 'goto', n: 3 });
+    expect(n('ஐந்தாவது கேள்விக்கு போ')).toEqual({ command: 'goto', n: 5 });
+    expect(n('கேள்வி ௭')).toEqual({ command: 'goto', n: 7 });
+    expect(n('ప్రశ్న రెండు')).toEqual({ command: 'goto', n: 2 });
+    expect(n('ఐదవ ప్రశ్నకు వెళ్ళు')).toEqual({ command: 'goto', n: 5 });
+    expect(n('ప్రశ్న ౯')).toEqual({ command: 'goto', n: 9 });
+    expect(n('गो टू क्वेश्चन टू')).toEqual({ command: 'goto', n: 2 });
+  });
+});
+
+describe('non-strict commands (Ctrl takes)', () => {
+  it('understands Indian-language phrases', () => {
+    expect(loose('अगला')).toBe('next');
+    expect(loose('प्रश्न दोबारा सुनाइए जी')).toBe('read-question');
+    expect(loose('ok next question please')).toBe('next');
+    expect(loose('ಪರೀಕ್ಷೆ ಮುಗಿದಿದೆ')).toBe('finish');
+    expect(loose('நேரம் எவ்வளவு')).toBe('time');
+    expect(loose('పాజ్')).toBe('pause');
+    expect(loose('please resume now')).toBe('resume');
+    expect(loose('let us begin')).toBe('start');
+    expect(loose('प्रश्न 4 पर चलिए')).toBe('goto');
+  });
+  it('is wider than strict mode', () => {
+    expect(loose('स्वतंत्रता के बाद अगला कदम था')).toBe('next');
+    expect(strict('स्वतंत्रता के बाद अगला कदम था')).toBeNull();
+  });
+});
+
+describe('command phrase tables', () => {
+  const langs: Lang[] = ['en', 'hi', 'kn', 'ta', 'te'];
+  it('has a phrase for every command in every language, and each phrase is a strict command', () => {
+    for (const l of langs) {
+      for (const c of [...COMMANDS.map((x) => x.command), 'yes', 'no'] as Command[]) {
+        const p = COMMAND_SAY[l][c];
+        expect(p, `${l} ${c}`).toBeTruthy();
+        expect(strict(p ?? ''), `${l} ${c}: ${p}`).toBe(c);
+      }
+    }
+  });
+  it('makes help text', () => {
+    expect(commandHelpText()).toContain('Say "next question". Goes to the next question.');
+    expect(commandHelpText('hi')).toContain('अगला प्रश्न');
+    expect(commandHelpText('ta')).toContain('அடுத்த கேள்வி');
+  });
+});

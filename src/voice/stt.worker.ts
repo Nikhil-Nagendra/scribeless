@@ -47,11 +47,17 @@ function plans(model: SttModelId, gpu: { ok: boolean; f16: boolean }, preferGpu:
   };
   if (!preferGpu || !gpu.ok) return [wasm];
   const out: Plan[] = [];
+  if (model.includes('medium')) {
+    out.push({ device: 'webgpu', dtype: { encoder_model: 'fp16', decoder_model_merged: 'q4' } });
+    return out;
+  }
   if (model.includes('large')) {
     if (gpu.f16) out.push({ device: 'webgpu', dtype: { encoder_model: 'q4f16', decoder_model_merged: 'q4f16' } });
     out.push({ device: 'webgpu', dtype: { encoder_model: 'q4', decoder_model_merged: 'q4' } });
   } else {
-    if (gpu.f16) out.push({ device: 'webgpu', dtype: { encoder_model: 'fp16', decoder_model_merged: model.includes('small') ? 'q4' : 'fp16' } });
+    // Fine-tunes give garbage with a half-precision encoder on WebGPU. Use full precision for them.
+    const fineTune = !model.startsWith('onnx-community/whisper-small') && !model.startsWith('onnx-community/whisper-base');
+    if (gpu.f16 && !fineTune) out.push({ device: 'webgpu', dtype: { encoder_model: 'fp16', decoder_model_merged: model.includes('small') ? 'q4' : 'fp16' } });
     out.push({ device: 'webgpu', dtype: { encoder_model: 'fp32', decoder_model_merged: model.includes('small') ? 'q4' : 'fp32' } });
   }
   // The large model is too slow on the processor. Other models can fall back to it.
@@ -116,29 +122,81 @@ async function load(model: SttModelId, preferGpu: boolean) {
   throw new Error(`The speech model did not load (${String((lastErr as Error)?.message ?? lastErr)}). Try Whisper base, or turn off the graphics card option.`);
 }
 
-async function transcribe(id: number, audio: Float32Array, english: boolean) {
+type Tok = { encode(t: string, o?: unknown): number[]; decode(ids: number[], o?: unknown): string; model: { tokens_to_ids: Map<string, number> } };
+type Asr = AutomaticSpeechRecognitionPipeline & {
+  tokenizer: Tok;
+  processor: (a: Float32Array) => Promise<{ input_features: unknown }>;
+  model: { generate(o: unknown): Promise<{ tolist(): number[][] }> };
+};
+
+/**
+ * Run Whisper with explicit start tokens: [prompt] + start + language + transcribe + no-timestamps.
+ * This works for every Whisper variant, also fine-tunes whose config has no language table.
+ * The optional prompt gives context (the question, Indian names). It never goes into the output.
+ */
+async function decode(audio: Float32Array, lang: string, english: boolean, prompt?: string): Promise<string> {
+  const a = asr as unknown as Asr;
+  const id = (t: string) => a.tokenizer.model.tokens_to_ids.get(t);
+  const sot = id('<|startoftranscript|>');
+  const nots = id('<|notimestamps|>');
+  if (sot === undefined || nots === undefined) throw new Error('no start tokens');
+  const init = english ? [sot, nots] : [sot, id(`<|${lang}|>`), id('<|transcribe|>'), nots];
+  if (init.some((x) => x === undefined)) throw new Error(`no token for language ${lang}`);
+  let prefix = init as number[];
+  const sop = id('<|startofprev|>');
+  if (prompt && sop !== undefined) prefix = [sop, ...a.tokenizer.encode(' ' + prompt.trim(), { add_special_tokens: false }).slice(-200), ...prefix];
+  const { input_features } = await a.processor(audio);
+  const out = await a.model.generate({ inputs: input_features, decoder_input_ids: prefix, max_new_tokens: Math.min(220, 444 - prefix.length) });
+  const seq = out.tolist()[0].map(Number);
+  return a.tokenizer.decode(seq.slice(prefix.length), { skip_special_tokens: true });
+}
+
+/** Whisper can fall into a loop ("ददददद...") or cut a character in half. Detect that. */
+function degenerate(text: string): boolean {
+  return /\uFFFD/.test(text) || /(.)\1{7,}/u.test(text) || /(\S+(?:\s+\S+){0,3})(?:\s+\1){3,}/u.test(text);
+}
+
+// Only the original OpenAI models were trained with text prompts. Fine-tunes can break with one.
+const PROMPTABLE = /^onnx-community\/whisper-(large-v3-turbo|small|small\.en|base\.en)$/;
+const WINDOW = 28 * 16000;
+
+async function transcribe(id: number, audio: Float32Array, lang: string, prompt?: string) {
   if (!asr) throw new Error('Model is not loaded');
+  const model = loadedKey.split('|')[0];
+  const english = model.endsWith('.en');
   const t0 = performance.now();
-  const seconds = audio.length / 16000;
-  const opts: Record<string, unknown> = {};
-  if (seconds > 28) {
-    opts.chunk_length_s = 30;
-    opts.stride_length_s = 5;
+  const usePrompt = prompt && PROMPTABLE.test(model) ? prompt : undefined;
+  // The voice detector cuts takes at about 29 s. Longer audio (from the Space key) is cut into windows.
+  const parts: string[] = [];
+  for (let off = 0; off < audio.length; off += WINDOW) {
+    const piece = audio.subarray(off, Math.min(audio.length, off + WINDOW));
+    if (piece.length < 16000 * 0.3) break;
+    let text = '';
+    if (usePrompt) {
+      try {
+        text = await decode(piece, lang, english, off === 0 ? usePrompt : parts.join(' ').slice(-300));
+      } catch (e) {
+        console.warn('Prompted decode failed', e);
+      }
+      if (degenerate(text)) text = '';
+    }
+    if (!text) {
+      text = await decode(piece, lang, english);
+      if (degenerate(text)) {
+        console.warn('Whisper output looked broken; dropped:', text.slice(0, 80));
+        text = '';
+      }
+    }
+    if (text.trim()) parts.push(text.trim());
   }
-  if (!english) {
-    opts.language = 'en';
-    opts.task = 'transcribe';
-  }
-  const out = await asr(audio, opts);
-  const text = (Array.isArray(out) ? out.map((o) => o.text).join(' ') : out.text).trim();
-  post({ type: 'result', id, text, ms: Math.round(performance.now() - t0) });
+  post({ type: 'result', id, text: parts.join(' ').trim(), ms: Math.round(performance.now() - t0) });
 }
 
 ctx.onmessage = async (e: MessageEvent<SttRequest>) => {
   const msg = e.data;
   try {
     if (msg.type === 'load') await load(msg.model, msg.preferGpu);
-    else if (msg.type === 'transcribe') await transcribe(msg.id, msg.audio, msg.model.endsWith('.en'));
+    else if (msg.type === 'transcribe') await transcribe(msg.id, msg.audio, msg.lang, msg.prompt);
   } catch (err) {
     post({ type: 'error', id: msg.type === 'transcribe' ? msg.id : undefined, message: String((err as Error)?.message ?? err) });
   }

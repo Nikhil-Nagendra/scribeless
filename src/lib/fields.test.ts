@@ -1,0 +1,32 @@
+import { describe, expect, it } from 'vitest';
+import { cleanCandidate, cleanName, spelledName } from './fields';
+
+describe('cleanName (Indian languages)', () => {
+  it.each([
+    ['mera naam Sagar hai', 'Sagar'], ['मेरा नाम सागर है।', 'सागर'], ['मैं प्रिया हूँ', 'प्रिया'], ['main Priya hoon', 'Priya'],
+    ['ನನ್ನ ಹೆಸರು ಸಾಗರ್', 'ಸಾಗರ್'], ['என் பெயர் கவிதா.', 'கவிதா'], ['నా పేరు రవి', 'రవి'], ['Namaste, my name is Asha Rao.', 'Asha Rao'],
+  ])('%s -> %s', (raw, want) => expect(cleanName(raw)).toBe(want));
+});
+
+describe('spelledName', () => {
+  it.each([
+    ['S A G A R', 'Sagar'], ['s-a-g-a-r', 'Sagar'], ['es ay gee ay are', 'Sagar'], ['capital S a g a r', 'Sagar'],
+    ['S. A. G. A. R.', 'Sagar'], ['A N N A', 'Anna'], ['A double N A', 'Anna'], ['R A V I space K U M A R', 'Ravi Kumar'],
+    ['My name is S A G A R', 'Sagar'], ['एस ए जी ए आर', 'Sagar'], ['ಎಸ್ ಎ ಜಿ ಎ ಆರ್', 'Sagar'], ['ఎస్ ఎ జి ఎ ఆర్', 'Sagar'],
+  ])('%s -> %s', (raw, want) => expect(spelledName(raw)).toBe(want));
+  it('returns null when the name is not spelled', () => {
+    expect(spelledName('Sagar')).toBeNull();
+    expect(spelledName('Asha Rao')).toBeNull();
+    expect(spelledName('')).toBeNull();
+    expect(spelledName('my name is Sagar')).toBeNull();
+  });
+});
+
+describe('cleanCandidate (Indian languages)', () => {
+  it.each([
+    ['१२३४', '1234'], ['೧೨೩', '123'], ['௧௨௩', '123'], ['౧౨౩', '123'], ['ek do teen', '123'], ['shunya paanch', '05'],
+    ['एक दो तीन चार', '1234'], ['ondu eradu mooru', '123'], ['ಒಂದು ಎರಡು', '12'], ['onnu rendu moonu', '123'], ['ஒன்று இரண்டு', '12'],
+    ['okati rendu moodu', '123'], ['ఒకటి రెండు', '12'], ['mera roll number ek do teen hai', '123'], ['मेरा रोल नंबर पांच छह है', '56'],
+    ['डबल सात', '77'], ['A B double seven nine', 'AB779'],
+  ])('%s -> %s', (raw, want) => expect(cleanCandidate(raw)).toBe(want));
+});

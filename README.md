@@ -1,6 +1,6 @@
 # Scribeless
 
-Scribeless is a web app. A blind or low-vision student uses it to write an exam by voice.
+Scribeless is a web app. A blind or low-vision student — or any student who cannot write, for example after an accident — uses it to write an exam by talking to it, in English, Hindi, Kannada, Tamil or Telugu.
 
 - The student speaks. The app writes the words down **exactly as spoken**.
 - The app reads the words back, so the student can check them.
@@ -35,65 +35,73 @@ Open http://localhost:5173.
 npm test
 ```
 
-## How it works
+## How it works: a conversation, not a keyboard
 
-1. **Record.** The app records the microphone while the student holds the space bar. The app keeps the audio of each part, so a person can listen to it again.
-2. **Prepare.** The app removes silence at the start and the end. It changes the audio to 16 kHz. If the audio has no speech, the app writes nothing. (Whisper can invent words from silence. This step stops that.)
-3. **Transcribe.** Open-source **Whisper** changes the speech to text. It runs in the browser with [transformers.js](https://github.com/huggingface/transformers.js), on the graphics card (WebGPU) or on the processor (WebAssembly). The audio does not leave the device.
-4. **Format.** A rule-based formatter ([src/lib/math](src/lib/math)) finds maths and changes it to LaTeX. It does not use AI. Text outside maths stays the same, character for character.
-5. **Read back.** Open-source **Kokoro-82M** reads the result aloud. Maths is read from the LaTeX, so the student hears what the app **wrote**, not what it heard. If Kokoro is not available, the system voice is used.
+The student does not learn any keys. A helper picks the paper and presses **Start** once. Then the app and the student talk:
+
+```
+App:  Welcome to Scribeless. Which language do you want to use? English, Hindi, Kannada, Tamil, or Telugu?
+You:  Hindi.
+App:  आपने हिन्दी चुनी। आपका नाम क्या है?
+You:  मेरा नाम सागर है।
+App:  मैंने सागर सुना। क्या यह सही है? हाँ या ना बोलिए।
+You:  हाँ।
+App:  ... प्रश्न 1 ... अपना उत्तर बोलिए।
+You:  (answer)            -> written word for word, then read back
+You:  अगला प्रश्न          -> a command: goes to question 2
+```
+
+1. **Listen (hands-free).** A voice detector finds the start of speech and ends the take after a pause (2 s by default, so the student can think). The app never listens while it speaks. A soft tick says "your turn".
+2. **Transcribe.** Open-source Whisper runs in the browser (WebGPU or WebAssembly). For each language the app picks the best model:
+
+   | Language | Default model (in the browser) | Why |
+   | --- | --- | --- |
+   | English (India) | Whisper large-v3-turbo (GPU) / small.en | Multilingual training, much better on Indian accents than the small English-only models |
+   | Hindi | Whisper small Hindi (vasista22, IIT Madras) | Fine-tuned on Indian Hindi speech |
+   | Kannada | Whisper base Kannada (vasista22, IIT Madras) | Fine-tuned on Kannada speech |
+   | Tamil | Whisper large-v3-turbo / Whisper medium Tamil | Medium Tamil is a fine-tune (GPU) |
+   | Telugu | Whisper large-v3-turbo / small | |
+
+   Whisper gets a **context prompt** (the question text, and Indian names during sign-in), so it spells "Sagar", "photosynthesis" or "Lakshmi" correctly. The prompt is never written into the answer.
+   **Optional:** Sarvam AI's Saaras v4 (cloud, trained on Indian speech) if the helper pastes an API key. Off by default; the app warns that audio then leaves the device. The local model stays loaded as the backup.
+3. **Decide: command or answer.** A take is a command **only if the whole take is a command phrase** ("next question", "अगला प्रश्न", "ಮುಂದಿನ ಪ್ರಶ್ನೆ"). "Next, we add 5 to both sides" is an answer. Rules: [src/lib/commands.ts](src/lib/commands.ts).
+4. **Write.** Written questions: the exact words, with spoken maths turned into LaTeX by fixed rules ([src/lib/math](src/lib/math)). Multiple choice: "option B" / "बी" / "ಬಿ". True/false: "true" / "सही" / "ತಪ್ಪು".
+5. **Read back.** English: Kokoro-82M or the system voice (can be Indian English). Hindi, Kannada, Tamil, Telugu: Meta MMS-TTS in the browser, the system voice, or Sarvam Bulbul (opt-in). Mixed text is split by script, so English words and digits inside a Hindi sentence are still spoken.
 
 | Part | Tool | Licence |
 | --- | --- | --- |
-| Speech-to-text | Whisper base.en / small.en / large-v3-turbo (ONNX) | MIT |
-| Text-to-speech | Kokoro-82M v1.0 (ONNX, 8-bit) | Apache-2.0 |
+| Speech-to-text | Whisper large-v3-turbo / small / base (OpenAI); Hindi, Kannada, Tamil fine-tunes (ONNX) | MIT / Apache-2.0 |
+| Text-to-speech | Kokoro-82M (English); MMS-TTS hin/kan/tam/tel (Indian languages) | Apache-2.0 / CC-BY-NC-4.0 |
+| Optional cloud | Sarvam Saaras v4 (STT), Bulbul v3 (TTS) — only with the helper's own key | commercial API |
 | Model runtime | transformers.js 3, ONNX Runtime Web | Apache-2.0 / MIT |
 | Maths display | KaTeX (HTML and MathML) | MIT |
 | UI | React 19, Vite | MIT |
 
 ## Use it in an exam
 
-### Start (no sighted help needed)
+1. **Helper:** open the app, choose the paper (10 demo papers: Maths 10 and 12, Science, English, Social Science, Hindi, Kannada, Tamil, Telugu, and a 3-question quick demo) and the language. Optionally type the student's name and roll number. Press **Start**.
+2. **Student:** from here on, only talk. The app asks the language, the name and the roll number, and confirms each with yes / no. If the name is still wrong after two tries, it asks the student to spell it.
+3. An optional spoken guide (about one minute) with a practice answer and a practice command.
+4. The student says **"start"**. The timer starts and the app reads question 1.
 
-1. Open the app. The **Start** button has focus. Press **Enter**. The app loads the voice and tells you the progress.
-2. **Voice sign-in.** The app asks your name and your candidate number. Hold **Space** and answer. Press **Enter** to accept. Press **Backspace** to go back. A helper can also type in the fields.
-3. **Guide.** A short spoken guide (8 steps, about 2 minutes) tells you how to use the app. It has a practice answer and a practice command. Nothing in the practice is saved. Press **S** to skip it.
-4. Press **Enter** to start the exam. The timer starts. The app reads question 1.
+### Things the student can say during the exam
 
-### Two keys, two jobs
-
-| Hold | Job | Tone |
-| --- | --- | --- |
-| **Space** | Speak your **answer**. The app writes it word for word and reads it back. Answer takes are never read as commands. | rising |
-| **Ctrl** | Speak a **command** (navigation and system). Commands are never written in the answer. | low |
-
-Tap Space (press and release fast) to start a long answer. Tap Space again to stop.
-
-### Voice commands (hold Ctrl)
-
-| Say | Action |
+| Say (English — Hindi, Kannada, Tamil and Telugu phrases also work) | Action |
 | --- | --- |
-| "read question" | Reads the question again. |
-| "read answer" | Reads your full answer. |
-| "read last" | Reads the last part. |
-| "next question" / "previous question" | Moves between questions. |
-| "go to question 3" | Goes to that question. |
-| "undo" / "put back" | Removes the last part / restores it. |
-| "maths mode" / "text mode" | Changes the input mode. |
-| "play recording" | Plays your last recording. |
-| "time left" | Tells the time left. |
-| "stop" | Stops the voice. |
-| "help" | Tells the commands. |
-| "end exam" | Asks you to confirm. Hold Ctrl and say "yes" to end, or "no" to go back. |
+| anything else | Written in the answer, word for word, then read back |
+| "read the question" | Reads the question again |
+| "read my answer" | Reads the full answer |
+| "next question" / "previous question" / "go to question 3" | Moves between questions |
+| "undo" / "put it back" | Removes the last part / restores it |
+| "maths mode" / "text mode" | All speech is maths / say "math … end math" around maths |
+| "how much time" | Time left |
+| "pause" / "resume" | Stop listening for a moment |
+| "help" | Lists the commands |
+| "finish exam" | Asks "are you sure?" — say yes or no |
 
-The command rules are fixed keyword rules ([src/lib/commands.ts](src/lib/commands.ts)). They accept common Whisper errors, for example "and exam" for "end exam".
+### Optional keys
 
-### Keys (backup)
-
-Q question · R answer · L last part · N next · P previous · U undo · Y put back · M maths mode · A play recording · T time · Esc stop voice · H help · E end exam (press two times).
-
-**Text mode:** say "math" before maths and "end math" after it. Say "equation" … "end equation" for display maths. A single "math" in a sentence, with no "end math", stays a normal word.
-**Maths mode:** all that you say is maths.
+No keys are needed. In a noisy room a student or helper can still use: hold **Space** = this take is an answer; hold **Ctrl** = this take is a command; **Escape** stops the voice. A helper panel has buttons for everything.
 
 ### Spoken maths examples
 
@@ -127,9 +135,9 @@ The invigilator can download:
 
 ## Security and privacy
 
-- No server receives audio or text. All processing is in the browser.
-- No secret keys. No accounts. No tracking.
-- A strict Content Security Policy allows only this site, Hugging Face (model download) and jsDelivr (ONNX Runtime files).
+- By default no server receives audio or text. All processing is in the browser.
+- No secret keys are needed. No accounts. No tracking. The optional Sarvam key is typed by the helper, kept only in that browser, and sent only to api.sarvam.ai.
+- A strict Content Security Policy allows only this site, Hugging Face (model download) and api.sarvam.ai (only used when turned on).
 - The Docker image runs nginx as a non-root user, with a read-only file system and no Linux capabilities.
 - Exam files from teachers are checked for type and size before use.
 
@@ -139,9 +147,12 @@ See [SECURITY.md](SECURITY.md).
 
 ```
 src/lib/math/      fixed rules: spoken maths to LaTeX, and LaTeX to speech (with tests)
-src/lib/commands.ts voice commands (Ctrl takes, fixed keyword rules)
-src/lib/fields.ts   clean spoken name and candidate number (sign-in only)
-src/voice/         recorder, Whisper worker, Kokoro worker, earcons
+src/lib/commands.ts voice commands in 5 languages (fixed rules; strict whole-take match)
+src/lib/i18n.ts     spoken prompts in English, Hindi, Kannada, Tamil, Telugu
+src/lib/options.ts  multiple-choice and true/false answers
+src/lib/fields.ts   clean spoken name and roll number (sign-in only)
+src/voice/         voice detector + recorder, turn-taking, Whisper / Kokoro / MMS workers, Sarvam client
+src/exam/          exam format (written, multiple choice, true/false) and 10 demo papers
 src/store/         session autosave, audio storage (IndexedDB), export
 src/ui/            setup + voice sign-in, guide, exam and finish screens
 deploy/nginx.conf  web server with security headers
@@ -150,6 +161,8 @@ docs/              pitch deck
 
 ## Limits (prototype)
 
-- English only.
-- The first start downloads the models (about 230 MB to 660 MB). After that, they load from the browser cache.
-- On a slow device without WebGPU, use Whisper base.
+- Spoken maths rules are English only. Answers in Indian languages are written as text.
+- The Hindi, Kannada, Tamil and Telugu prompts were written by the team and need review by native-speaker teachers.
+- Accuracy for Tamil and Telugu without a graphics card is lower (Whisper small). Sarvam or a GPU helps.
+- MMS-TTS voices are CC-BY-NC (non-commercial). A commercial launch needs another voice (system voices, AI4Bharat Indic-TTS, or Sarvam).
+- The first start downloads the models (about 250 MB to 900 MB). After that, they load from the browser cache.

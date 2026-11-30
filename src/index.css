@@ -428,3 +428,130 @@ kbd {
   border-bottom: 1px solid var(--line);
   padding: 0.3rem 0.5rem;
 }
+
+/* Conversation */
+.statuslight {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  font-size: 1.35rem;
+  font-weight: 700;
+  padding: 0.9rem 1.2rem;
+  margin: 1rem 0;
+  border: 3px solid var(--line);
+  border-radius: 14px;
+}
+.statuslight .orb {
+  width: 1.6rem;
+  height: 1.6rem;
+  border-radius: 50%;
+  background: var(--muted);
+  transition: transform 60ms linear;
+  flex: none;
+}
+.statuslight.listening,
+.statuslight.hearing,
+.statuslight.manual-answer {
+  border-color: var(--rec);
+  color: var(--rec);
+}
+.statuslight.listening .orb,
+.statuslight.hearing .orb,
+.statuslight.manual-answer .orb {
+  background: var(--rec);
+}
+.statuslight.speaking,
+.statuslight.manual-command {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.statuslight.speaking .orb,
+.statuslight.manual-command .orb {
+  background: var(--accent);
+}
+.statuslight.writing .orb {
+  background: var(--ok);
+}
+.chat {
+  list-style: none;
+  padding: 0;
+  margin: 0.5rem 0;
+  max-height: 28rem;
+  overflow-y: auto;
+}
+.chat li {
+  margin: 0.4rem 0;
+  padding: 0.5rem 0.8rem;
+  border-radius: 12px;
+  background: var(--card);
+  max-width: 92%;
+}
+.chat li.you {
+  margin-left: auto;
+  background: var(--accent);
+  color: var(--accent-fg);
+}
+.chat li.end {
+  background: none;
+  padding: 0;
+}
+.chat .who {
+  display: block;
+  font-size: 0.75rem;
+  opacity: 0.75;
+  font-weight: 600;
+}
+.talk {
+  max-width: 46rem;
+  margin: 1rem auto;
+}
+.who-card {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.2rem 1rem;
+  font-size: 1.15rem;
+}
+.who-card dd {
+  margin: 0;
+  font-weight: 700;
+}
+.helper {
+  margin: 1.5rem 0;
+  color: var(--muted);
+}
+.helper summary {
+  cursor: pointer;
+}
+.examgrid {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  gap: 1.25rem;
+}
+@media (max-width: 800px) {
+  .examgrid {
+    grid-template-columns: 1fr;
+  }
+}
+.examgrid aside h3 {
+  margin-top: 0.5rem;
+}
+.options li {
+  margin: 0.35rem 0;
+  padding: 0.3rem 0.6rem;
+  border: 2px solid transparent;
+  border-radius: 8px;
+}
+.options li.chosen {
+  border-color: var(--ok);
+  font-weight: 700;
+}
+.setup-adv {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 0.5rem 1.25rem 1.25rem;
+  margin: 1rem 0;
+}
+.setup-adv summary h2 {
+  display: inline;
+}

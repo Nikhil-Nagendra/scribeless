@@ -1,5 +1,12 @@
-// Voice commands. The student holds Ctrl and speaks a command.
-// Command takes never go into the answer. Answer takes (Space) are never read as commands.
+// Voice commands.
+// Ctrl take (non-strict): the student holds Ctrl, so the whole take is a command. Keyword rules apply.
+// Hands-free take (strict): a take is a command only when the WHOLE utterance is a command phrase.
+// Anything else is an answer. Command takes never go into the answer.
+// English, Hindi, Kannada, Tamil and Telugu all work in every language setting. This includes
+// romanized forms ("agla sawal") and English words in Indian script, as Whisper writes them ("नेक्स्ट क्वेश्चन").
+
+import { t as msg, type Lang } from './i18n';
+import { fold, isIndicWord, parseIndicNumber, speechWords } from './indic';
 
 export type Command =
   | 'read-answer'
@@ -16,6 +23,9 @@ export type Command =
   | 'help'
   | 'play-audio'
   | 'finish'
+  | 'pause'
+  | 'resume'
+  | 'start'
   | 'yes'
   | 'no'
   | 'stop';
@@ -47,26 +57,223 @@ export const COMMANDS: { command: Command; say: string; does: string }[] = [
   { command: 'play-audio', say: 'play recording', does: 'Plays your last recording.' },
   { command: 'time', say: 'time left', does: 'Tells the time that is left.' },
   { command: 'stop', say: 'stop', does: 'Stops the voice.' },
+  { command: 'pause', say: 'pause', does: 'Stops listening. Say "resume" to continue.' },
+  { command: 'resume', say: 'resume', does: 'Starts listening again.' },
+  { command: 'start', say: 'start', does: 'Starts the exam and the timer.' },
   { command: 'help', say: 'help', does: 'Tells the commands.' },
   { command: 'finish', say: 'end exam', does: 'Finishes the exam. The app asks you to say "yes" to confirm.' },
 ];
 
 export const COMMAND_PHRASES = COMMANDS.map((c) => c.say);
 
-function normalize(raw: string): string {
-  return raw
-    .toLowerCase()
-    .replace(/[^a-z0-9\s]/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim()
-    .replace(/^(ok|okay|please|scribe|scribeless|command)\s+/, '')
-    .replace(/\s+please$/, '');
+/**
+ * The phrase for each command in each language. These are the phrases that the help text tells.
+ * Each phrase is a strict command (tests check this).
+ */
+export const COMMAND_SAY: Record<Lang, Partial<Record<Command, string>>> = {
+  en: { ...Object.fromEntries(COMMANDS.map((c) => [c.command, c.say])), yes: 'yes', no: 'no' },
+  hi: {
+    'read-question': 'प्रश्न पढ़ो', 'read-answer': 'उत्तर पढ़ो', 'read-last': 'आखिरी हिस्सा पढ़ो',
+    next: 'अगला प्रश्न', previous: 'पिछला प्रश्न', goto: 'प्रश्न 3 पर जाओ', undo: 'हटाओ', redo: 'वापस लाओ',
+    'math-mode': 'गणित मोड', 'text-mode': 'टेक्स्ट मोड', 'play-audio': 'रिकॉर्डिंग चलाओ', time: 'कितना समय बचा है',
+    stop: 'बंद करो', pause: 'पॉज़', resume: 'जारी रखो', start: 'शुरू करो', help: 'मदद', finish: 'परीक्षा खत्म करो',
+    yes: 'हाँ', no: 'नहीं',
+  },
+  kn: {
+    'read-question': 'ಪ್ರಶ್ನೆ ಓದಿ', 'read-answer': 'ಉತ್ತರ ಓದಿ', 'read-last': 'ಕೊನೆಯ ಭಾಗ ಓದಿ',
+    next: 'ಮುಂದಿನ ಪ್ರಶ್ನೆ', previous: 'ಹಿಂದಿನ ಪ್ರಶ್ನೆ', goto: 'ಪ್ರಶ್ನೆ 3', undo: 'ಅಳಿಸಿ', redo: 'ವಾಪಸ್ ಹಾಕಿ',
+    'math-mode': 'ಗಣಿತ ಮೋಡ್', 'text-mode': 'ಟೆಕ್ಸ್ಟ್ ಮೋಡ್', 'play-audio': 'ರೆಕಾರ್ಡಿಂಗ್ ಪ್ಲೇ ಮಾಡಿ', time: 'ಎಷ್ಟು ಸಮಯ ಉಳಿದಿದೆ',
+    stop: 'ನಿಲ್ಲಿಸಿ', pause: 'ವಿರಾಮ', resume: 'ಮುಂದುವರಿಸಿ', start: 'ಶುರು ಮಾಡಿ', help: 'ಸಹಾಯ', finish: 'ಪರೀಕ್ಷೆ ಮುಗಿಸಿ',
+    yes: 'ಹೌದು', no: 'ಇಲ್ಲ',
+  },
+  ta: {
+    'read-question': 'கேள்வியைப் படி', 'read-answer': 'பதிலைப் படி', 'read-last': 'கடைசி பகுதியைப் படி',
+    next: 'அடுத்த கேள்வி', previous: 'முந்தைய கேள்வி', goto: 'கேள்வி 3', undo: 'அழி', redo: 'திரும்பப் போடு',
+    'math-mode': 'கணித மோட்', 'text-mode': 'டெக்ஸ்ட் மோட்', 'play-audio': 'ரெக்கார்டிங் ப்ளே பண்ணு', time: 'எவ்வளவு நேரம் இருக்கு',
+    stop: 'நிறுத்து', pause: 'இடைநிறுத்து', resume: 'தொடரவும்', start: 'தொடங்கு', help: 'உதவி', finish: 'தேர்வை முடி',
+    yes: 'ஆமாம்', no: 'இல்லை',
+  },
+  te: {
+    'read-question': 'ప్రశ్న చదువు', 'read-answer': 'జవాబు చదువు', 'read-last': 'చివరి భాగం చదువు',
+    next: 'తదుపరి ప్రశ్న', previous: 'మునుపటి ప్రశ్న', goto: 'ప్రశ్న 3', undo: 'తొలగించు', redo: 'తిరిగి పెట్టు',
+    'math-mode': 'గణిత మోడ్', 'text-mode': 'టెక్స్ట్ మోడ్', 'play-audio': 'రికార్డింగ్ ప్లే చేయి', time: 'ఎంత సమయం ఉంది',
+    stop: 'ఆపు', pause: 'విరామం', resume: 'కొనసాగించు', start: 'ప్రారంభించు', help: 'సహాయం', finish: 'పరీక్ష ముగించు',
+    yes: 'అవును', no: 'కాదు',
+  },
+};
+
+// ---------------------------------------------------------------------------
+// Canonical words. Indian-language words (native, romanized, and English words in Indian script)
+// change to one English token, so that one set of rules covers all languages.
+// Keys can have more than one word. The longest key matches first.
+
+const CANON_TABLE: [string, string[]][] = [
+  ['question', ['सवाल', 'क्वेश्चन', 'क्वेशचन', 'क्वेस्चन', 'क्वेस्टन', 'क्वेशन', 'क्वेश्चंस', 'prashn', 'prashna', 'prashan', 'prasna', 'sawal', 'sawaal', 'savaal', 'saval', 'swal',
+    'ಕ್ವೆಶ್ಚನ್', 'ಕ್ವೆಸ್ಚನ್', 'ಕ್ವಶ್ಚನ್', 'prashne', 'க்வெஸ்டின்', 'குவெஸ்டின்', 'கொஸ்டின்', 'கொஸ்டீன்', 'க்வெஸ்சன்', 'குவெஸ்சன்', 'kelvi',
+    'క్వశ్చన్', 'క్వెశ్చన్', 'క్వెస్చన్', 'క్వశ్చను']],
+  ['answer', ['उत्तर', 'जवाब', 'आंसर', 'आन्सर', 'ऐन्सर', 'uttar', 'jawab', 'javab', 'ಆನ್ಸರ್', 'uttara', 'ஆன்சர்', 'பதில்', 'pathil', 'bathil', 'ఆన్సర్', 'javabu']],
+  ['next', ['अगला', 'अगले', 'अगली', 'नेक्स्ट', 'agla', 'agle', 'agli', 'ಮುಂದಿನ', 'ಮುಂದಿನದು', 'ನೆಕ್ಸ್ಟ್', 'mundina', 'அடுத்த', 'அடுத்தது', 'நெக்ஸ்ட்', 'adutha', 'aduththa', 'adutta',
+    'తదుపరి', 'తర్వాతి', 'తరువాతి', 'తర్వాత', 'తరువాత', 'నెక్స్ట్', 'tarvati', 'taruvati', 'tadupari']],
+  ['forward', ['आगे', 'aage', 'ಮುಂದೆ', 'ముందుకు']],
+  ['previous', ['पिछला', 'पिछले', 'पिछली', 'प्रीवियस', 'प्रिवियस', 'pichla', 'pichhla', 'pichle', 'pichhle', 'ಹಿಂದಿನ', 'ಪ್ರೀವಿಯಸ್', 'hindina', 'முந்தைய', 'முந்தின', 'முந்திய', 'ப்ரீவியஸ்',
+    'మునుపటి', 'గత', 'వెనుకటి', 'ప్రీవియస్', 'ప్రివియస్']],
+  ['back', ['पीछे', 'peeche', 'piche', 'वापस', 'wapas', 'vapas', 'बैक', 'ಹಿಂದೆ', 'ಬ್ಯಾಕ್', 'பின்னால்', 'பின்னே', 'பேக்', 'వెనక్కి', 'వెనుకకు', 'బ్యాక్']],
+  ['go', ['जाओ', 'जाइए', 'जाएं', 'जाइये', 'चलो', 'चलिए', 'बढो', 'jao', 'jaao', 'jaiye', 'chalo', 'chaliye', 'badho', 'गो', 'ಹೋಗಿ', 'ಹೋಗು', 'ಹೋಗೋಣ', 'ಗೋ', 'போ', 'போங்க', 'போகவும்', 'செல்', 'செல்லவும்', 'கோ',
+    'వెళ్ళు', 'వెళ్లు', 'వెళ్ళండి', 'వెళ్లండి', 'వెళ్దాం', 'గో']],
+  ['to', ['टू', 'ಟು', 'டு', 'టు']],
+  ['read', ['सुनाओ', 'सुनाइए', 'सुना', 'रीड', 'padho', 'padhiye', 'padhkar', 'sunao', 'sunaiye', 'ರೀಡ್', 'odi', 'odu', 'ரீட்', 'చదువు', 'చదవండి', 'చదివి', 'వినిపించు', 'వినిపించండి', 'రీడ్', 'chaduvu', 'chadavandi']],
+  ['say', ['बोलो', 'बोलिए', 'बताओ', 'बताइए', 'bolo', 'boliye', 'batao', 'bataiye', 'ಹೇಳಿ', 'ಹೇಳು', 'சொல்லு', 'சொல்', 'சொல்லுங்க', 'சொல்லவும்', 'చెప్పు', 'చెప్పండి']],
+  ['repeat', ['रिपीट', 'दोहराओ', 'ರಿಪೀಟ್', 'ரிப்பீட்', 'రిపీట్']],
+  ['again', ['फिर से', 'फिरसे', 'फिर', 'दोबारा', 'एक बार और', 'phir se', 'phirse', 'phir', 'fir se', 'dobara', 'ಮತ್ತೆ', 'ಮತ್ತೊಮ್ಮೆ', 'ಇನ್ನೊಮ್ಮೆ', 'ಒಮ್ಮೆ', 'மீண்டும்', 'மறுபடியும்', 'திரும்ப', 'ஒருமுறை',
+    'మళ్ళీ', 'మళ్లీ', 'ఇంకోసారి', 'ఒకసారి']],
+  ['please', ['कृपया', 'कृप्या', 'kripya', 'kripaya', 'krupaya', 'जरा', 'zara', 'jara', 'प्लीज', 'ದಯವಿಟ್ಟು', 'ಪ್ಲೀಸ್', 'தயவுசெய்து', 'தயவு செய்து', 'ப்ளீஸ்', 'దయచేసి', 'ప్లీజ్']],
+  ['my', ['मेरा', 'मेरी', 'मेरे', 'mera', 'meri', 'mere', 'ನನ್ನ', 'ನನ್ನದು', 'nanna', 'என்', 'என்னுடைய', 'என்னோட', 'నా', 'నాది']],
+  ['it', ['इसे', 'उसे', 'इसको', 'उसको', 'ये', 'यह', 'वो', 'वह', 'ise', 'isko', 'usko', 'ಅದನ್ನು', 'ಅದು', 'ಇದನ್ನು', 'ಇದು', 'அதை', 'இதை', 'அது', 'இது', 'దాన్ని', 'దీన్ని', 'అది', 'ఇది']],
+  ['undo', ['अंडू', 'अनडू', 'अन्डू', 'अंडो', 'डिलीट', 'रिमूव', 'हटाओ', 'हटा', 'हटाइए', 'हटा दो', 'मिटाओ', 'मिटा', 'मिटाइए', 'मिटा दो', 'hatao', 'hata do', 'mitao', 'mita do',
+    'ಅಂಡು', 'ಅನ್ಡು', 'ಡಿಲೀಟ್', 'ತೆಗೆ', 'ತೆಗೆಯಿರಿ', 'ತೆಗೆದುಹಾಕಿ', 'ತೆಗೆದು ಹಾಕಿ', 'அன்டூ', 'அண்டு', 'அன்டு', 'டிலீட்',
+    'అన్డు', 'అండు', 'అన్డూ', 'డిలీట్', 'తీసివేయి', 'తీసేయి', 'తీసెయ్', 'చెరిపివేయి', 'చెరిపేయి']],
+  ['redo', ['रीडू', 'रिडू', 'ರೀಡು', 'ರಿಡು', 'ரீடூ', 'రీడూ', 'రిడూ']],
+  ['put back', ['वापस लाओ', 'वापस डालो', 'वापस रखो', 'वापस लाइए', 'वापस लगाओ', 'wapas lao', 'vapas lao', 'wapas dalo', 'wapas rakho',
+    'ವಾಪಸ್ ಹಾಕಿ', 'ವಾಪಸ್ ಹಾಕು', 'ಮತ್ತೆ ಹಾಕಿ', 'திரும்ப போடு', 'திரும்பப் போடு', 'மீண்டும் போடு', 'திரும்ப சேர்', 'తిరిగి పెట్టు', 'తిరిగి పెట్టండి', 'వెనక్కి పెట్టు', 'మళ్ళీ పెట్టు']],
+  ['put', ['पुट', 'ಪುಟ್', 'புட்', 'పుట్']],
+  ['maths', ['गणित', 'मैथ्स', 'मैथ', 'मैथमेटिक्स', 'ganit', 'ಗಣಿತ', 'ಮ್ಯಾಥ್ಸ್', 'ಮ್ಯಾತ್ಸ್', 'ಮ್ಯಾಥ್', 'கணித', 'கணிதம்', 'கணக்கு', 'மேத்ஸ்', 'மேத்', 'మ్యాథ్స్', 'మ్యాథ్', 'గణిత', 'గణితం', 'లెక్కలు']],
+  ['mode', ['मोड', 'ಮೋಡ್', 'மோட்', 'மோடு', 'మోడ్']],
+  ['text', ['टेक्स्ट', 'ಟೆಕ್ಸ್ಟ್', 'டெக்ஸ்ட்', 'టెక్స్ట్']],
+  ['time', ['समय', 'टाइम', 'वक्त', 'samay', 'samaya', 'waqt', 'ಸಮಯ', 'ಟೈಮ್', 'நேரம்', 'டைம்', 'సమయం', 'సమయ', 'టైమ్', 'టైం']],
+  ['how much', ['कितना', 'कितनी', 'कितने', 'kitna', 'kitni', 'kitne', 'ಎಷ್ಟು', 'eshtu', 'எவ்வளவு', 'evvalavu', 'ఎంత', 'entha']],
+  ['left', ['बचा', 'बची', 'बचे', 'बाकी', 'bacha', 'bachi', 'bache', 'baki', 'baaki', 'लेफ्ट', 'ಉಳಿದಿದೆ', 'ಉಳಿದ', 'ಬಾಕಿ', 'ಲೆಫ್ಟ್', 'இருக்கு', 'இருக்கிறது', 'மீதி', 'மீதம்', 'உள்ளது', 'லெஃப்ட்',
+    'ఉంది', 'మిగిలింది', 'మిగిలి', 'మిగిలిన', 'లెఫ్ట్']],
+  ['minutes', ['मिनट', 'ಮಿನಿಟ್', 'ನಿಮಿಷ', 'நிமிடம்', 'நிமிஷம்', 'నిమిషాలు', 'నిమిషం']],
+  ['help', ['मदद', 'सहायता', 'हेल्प', 'madad', 'sahayata', 'ಸಹಾಯ', 'ಹೆಲ್ಪ್', 'உதவி', 'ஹெல்ப்', 'సహాయం', 'సహాయ', 'హెల్ప్']],
+  ['commands', ['कमांड', 'कमांड्स', 'ಕಮಾಂಡ್', 'ಕಮಾಂಡ್‌ಗಳು', 'கமாண்ட்', 'கட்டளைகள்', 'కమాండ్', 'కమాండ్లు']],
+  ['pause', ['पॉज', 'पॉस', 'रुको', 'रुकिए', 'रुक', 'रुक जाओ', 'ठहरो', 'ruko', 'rukiye', 'ruk jao', 'ಪಾಜ್', 'ವಿರಾಮ', 'இடைநிறுத்து', 'இடைநிறுத்தவும்', 'பாஸ்', 'பாஸ் பண்ணு',
+    'పాజ్', 'విరామం', 'ఆగు', 'ఆగండి']],
+  ['resume', ['रिज्यूम', 'रिजूम', 'जारी रखो', 'जारी रखिए', 'जारी', 'jaari rakho', 'jari rakho', 'ರೆಸ್ಯೂಮ್', 'ರಿಸ್ಯೂಮ್', 'ரெஸ்யூம்', 'రెజ్యూమ్', 'రిజ్యూమ్']],
+  ['start', ['शुरू', 'शुरु', 'स्टार्ट', 'आरंभ', 'प्रारंभ', 'shuru', 'suru', 'ಶುರು', 'ಸ್ಟಾರ್ಟ್', 'ஸ்டார்ட்', 'ஆரம்பி', 'ஆரம்பிக்கலாம்', 'ஆரம்பம்', 'స్టార్ట్', 'మొదలుపెట్టు', 'మొదలుపెట్టండి', 'మొదలు']],
+  ['stop', ['स्टॉप', 'बंद', 'चुप', 'chup', 'ಸ್ಟಾಪ್', 'ஸ்டாப்', 'స్టాప్', 'ఆపు', 'ఆపండి']],
+  ['finish', ['फिनिश', 'समाप्त', 'खत्म', 'खतम', 'khatam', 'khatm', 'khattam', 'samapt', 'ಫಿನಿಶ್', 'ஃபினிஷ்', 'ఫినిష్', 'అయిపోయింది']],
+  ['end', ['एंड', 'ಎಂಡ್', 'எண்ட்', 'ఎండ్']],
+  ['submit', ['सबमिट', 'ಸಬ್ಮಿಟ್', 'சப்மிட்', 'సబ్మిట్']],
+  ['exam', ['एग्जाम', 'एक्जाम', 'एक्साम', 'इम्तिहान', 'pariksha', 'ಎಕ್ಸಾಮ್', 'ಎಗ್ಸಾಮ್', 'ಎಗ್ಜಾಮ್', 'எக்ஸாம்', 'ఎగ్జామ్', 'ఎక్సామ్']],
+  ['test', ['टेस्ट', 'ಟೆಸ್ಟ್', 'டெஸ்ட்', 'టెస్ట్']],
+  ['paper', ['पेपर', 'ಪೇಪರ್', 'பேப்பர்', 'పేపర్']],
+  ['last', ['आखिरी', 'अंतिम', 'लास्ट', 'aakhri', 'akhri', 'aakhiri', 'ಕೊನೆಯ', 'ಲಾಸ್ಟ್', 'கடைசி', 'லாஸ்ட்', 'చివరి', 'లాస్ట్']],
+  ['part', ['हिस्सा', 'भाग', 'पार्ट', 'hissa', 'ಭಾಗ', 'ಪಾರ್ಟ್', 'பார்ட்', 'భాగం', 'భాగ', 'పార్ట్']],
+  ['play', ['प्ले', 'चलाओ', 'चलाइए', 'chalao', 'ಪ್ಲೇ', 'ப்ளே', 'ப்ளேய்', 'ప్లే']],
+  ['recording', ['रिकॉर्डिंग', 'रिकार्डिंग', 'ರೆಕಾರ್ಡಿಂಗ್', 'ரெக்கார்டிங்', 'ரிக்கார்டிங்', 'రికార్డింగ్']],
+  ['number', ['नंबर', 'नम्बर', 'संख्या', 'ನಂಬರ್', 'ಸಂಖ್ಯೆ', 'நம்பர்', 'எண்', 'నంబర్', 'సంఖ్య']],
+  ['what', ['क्या', 'ಏನು', 'என்ன', 'ఏమిటి', 'ఏంటి']],
+  ['ok', ['ओके', 'ठीक है', 'ठीक', 'theek hai', 'thik hai', 'ಓಕೆ', 'ಸರಿ', 'ஓகே', 'சரி', 'ఓకే', 'సరే']],
+  ['yes', ['हां', 'हा', 'जी', 'जी हां', 'हां जी', 'हांजी', 'यस', 'haan', 'haa', 'han', 'haanji', 'hanji', 'ji', 'ಹೌದು', 'ಹೂಂ', 'ಹೂ', 'ಯೆಸ್', 'ಎಸ್',
+    'ஆமாம்', 'ஆம்', 'ஆமா', 'எஸ்', 'అవును', 'ఔను', 'అవునండి', 'ఎస్', 'హా']],
+  ['no', ['नहीं', 'नही', 'ना', 'नो', 'nahin', 'nahi', 'nai', 'na', 'ಇಲ್ಲ', 'ಬೇಡ', 'ನೋ', 'இல்லை', 'இல்ல', 'வேண்டாம்', 'நோ', 'కాదు', 'లేదు', 'వద్దు', 'నో', 'కాదండి', 'లేదండి']],
+];
+
+// Word stems for words with case endings: ಪ್ರಶ್ನೆಗೆ, கேள்வியைப், ప్రశ్నకు, ಅಳಿಸಿ, முடிக்கவும் ...
+// Only words in Indian scripts use stems.
+const STEM_TABLE: [string, string][] = [
+  ['प्रश्न', 'question'], ['ಪ್ರಶ್ನೆ', 'question'], ['கேள்வி', 'question'], ['வினா', 'question'], ['ప్రశ్న', 'question'],
+  ['ಉತ್ತರ', 'answer'], ['பதில', 'answer'], ['விடை', 'answer'], ['జవాబ', 'answer'], ['సమాధాన', 'answer'],
+  ['परीक्षा', 'exam'], ['ಪರೀಕ್ಷೆ', 'exam'], ['தேர்வ', 'exam'], ['பரீட்சை', 'exam'], ['పరీక్ష', 'exam'],
+  ['पढ', 'read'], ['ಓದ', 'read'], ['படி', 'read'], ['చదువ', 'read'], ['చదవ', 'read'],
+  ['ಅಳಿಸ', 'undo'], ['அழி', 'undo'], ['நீக்', 'undo'], ['తొలగించ', 'undo'],
+  ['ಮುಗಿ', 'finish'], ['முடி', 'finish'], ['ముగి', 'finish'],
+  ['ಪ್ರಾರಂಭ', 'start'], ['தொடங்', 'start'], ['ప్రారంభ', 'start'],
+  ['ಮುಂದುವರ', 'resume'], ['ಮುಂದುವರೆ', 'resume'], ['தொடர', 'resume'], ['தொடரு', 'resume'], ['కొనసాగ', 'resume'],
+  ['ಮುಂದುವರಿ', 'resume'], ['இடைநிறுத்', 'pause'], ['ನಿಲ್ಲಿಸ', 'stop'], ['நிறுத்', 'stop'],
+  ['பகுதி', 'part'], ['ರೆಕಾರ್ಡ', 'recording'],
+];
+
+const CANON = new Map<string, string>();
+let MAX_KEY_WORDS = 1;
+for (const [canon, keys] of CANON_TABLE) {
+  for (const k of keys) {
+    const ws = speechWords(k);
+    MAX_KEY_WORDS = Math.max(MAX_KEY_WORDS, ws.length);
+    CANON.set(ws.join(' '), canon);
+  }
+}
+const STEMS = STEM_TABLE.map(([s, c]) => [fold(s), c] as const).sort((a, b) => b[0].length - a[0].length);
+
+/** Hindi postpositions before "go": "प्रश्न 3 पर जाओ". */
+const POSTPOSITIONS = new Set(['पर', 'पे', 'par', 'pe', 'को', 'ko', 'तक']);
+
+function canonWords(ws: string[]): string[] {
+  const out: string[] = [];
+  for (let i = 0; i < ws.length; ) {
+    let hit = false;
+    for (let n = Math.min(MAX_KEY_WORDS, ws.length - i); n >= 1; n--) {
+      const v = CANON.get(ws.slice(i, i + n).join(' '));
+      if (v !== undefined) {
+        out.push(...v.split(' '));
+        i += n;
+        hit = true;
+        break;
+      }
+    }
+    if (hit) continue;
+    const w = ws[i++];
+    const stem = isIndicWord(w) ? STEMS.find(([s]) => w.startsWith(s)) : undefined;
+    out.push(...(stem ? stem[1].split(' ') : [w]));
+  }
+  return out.filter((w, i) => !(POSTPOSITIONS.has(w) && out[i + 1] === 'go'));
+}
+
+// ---------------------------------------------------------------------------
+// Polite fillers. Strict mode removes them before it checks the full utterance.
+
+const ANY_FILLERS = new Set(['the', 'my', 'a', 'an', 'this', 'that', 'it', 'please', 'again', 'kindly', 'now', 'just', 'once', 'more', 'plz', 'pls', 'um', 'uh', 'umm', 'hmm']);
+const LEAD_FILLERS = [
+  'ok', 'okay', 'can you', 'could you', 'would you', 'will you', 'i want to', 'i would like to', 'i d like to', 'i wanna', 'let s', 'lets', 'let us',
+  'so', 'hey', 'scribe', 'scribeless', 'command', 'sir', 'madam', 'ma am',
+].map((f) => f.split(' '));
+const TRAIL_FILLERS = [
+  'thanks', 'thank you', 'ok', 'okay', 'karo', 'kariye', 'kijiye', 'kar do', 'kar dijiye', 'karna', 'hai', 'chahiye',
+  'करो', 'करिए', 'कीजिए', 'करें', 'कर दो', 'कर दीजिए', 'करना', 'है', 'हैं', 'था', 'चाहिए',
+  'ಮಾಡಿ', 'ಮಾಡು', 'ಮಾಡಿರಿ', 'ಬೇಕು', 'பண்ணு', 'பண்ணுங்க', 'பண்ணுங்கள்', 'செய்', 'செய்யுங்கள்', 'வேண்டும்', 'வேணும்',
+  'చేయి', 'చేయండి', 'చెయ్యి', 'చెయ్యండి', 'కావాలి', 'అండి',
+].map((f) => speechWords(f));
+
+const startsWithSeq = (ws: string[], f: string[]) => f.every((x, i) => ws[i] === x);
+const endsWithSeq = (ws: string[], f: string[]) => f.every((x, i) => ws[ws.length - f.length + i] === x);
+
+function stripFillers(canon: string[]): string[] {
+  let ws = canon.filter((w) => !ANY_FILLERS.has(w));
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (const f of LEAD_FILLERS) {
+      // A bare "ok", "yes" or "no" stays: it is an answer to a yes/no question.
+      if (ws.length > f.length && startsWithSeq(ws, f)) {
+        ws = ws.slice(f.length);
+        changed = true;
+      }
+    }
+    for (const f of TRAIL_FILLERS) {
+      if (ws.length > f.length && endsWithSeq(ws, f)) {
+        ws = ws.slice(0, ws.length - f.length);
+        changed = true;
+      }
+    }
+  }
+  return ws;
+}
+
+// ---------------------------------------------------------------------------
+// Numbers for "go to question N".
+
+function parseNumber(w: string): number | undefined {
+  if (/^\d{1,3}$/.test(w)) return Number(w);
+  if (w in NUMBER_WORDS) return NUMBER_WORDS[w];
+  return parseIndicNumber(w);
 }
 
 function questionNumber(words: string[]): number | undefined {
   for (const w of words) {
     if (/^\d{1,3}$/.test(w)) return Number(w);
     if (w in NUMBER_WORDS && w !== 'to' && w !== 'for' && w !== 'too') return NUMBER_WORDS[w];
+    const n = parseIndicNumber(w);
+    if (n !== undefined) return n;
   }
   // "go to question to" is rare; accept homophones only after "question".
   const qi = words.indexOf('question');
@@ -74,22 +281,71 @@ function questionNumber(words: string[]): number | undefined {
   return undefined;
 }
 
-/**
- * Find the command in a Ctrl take. The rules are fixed keyword rules, checked in order.
- * Return null when no rule matches. Then the app says that it did not understand.
- */
-export function matchCommand(raw: string): CommandMatch | null {
-  const t = normalize(raw);
-  if (!t) return null;
-  const words = t.split(' ');
+// ---------------------------------------------------------------------------
+// Strict rules: anchored patterns on the full utterance (canonical words, fillers removed).
+
+const R = (src: string) => new RegExp(`^(?:${src})$`);
+const READ = '(?:read|repeat|say|tell)';
+
+const GOTO_PATTERNS = [
+  R('(?:(?:go|goto|jump|open|move|take me)(?: to)? )?question (?:number )?(\\S+)(?: go| open)?'),
+  R('(\\S+) (?:number )?question(?: go| open)?'),
+  R('(?:go to|goto|jump to) (?:number )?(\\S+)'),
+];
+
+const STRICT_RULES: [Command, RegExp][] = [
+  ['yes', R('(?:yes|yeah|yep|yup|ya|yah|ok|okay|sure|correct|confirm|confirmed)(?: (?:yes|ok|okay|sure|finish|end|confirm))?')],
+  ['no', R('no|nope|nah|cancel|continue|keep going|no no|not now')],
+  ['finish', R('(?:end|and|finish|submit|complete|stop|close)(?: with)? (?:exam|test|paper)|(?:exam|test|paper) (?:finish|end|over|done|submit|stop|complete)|finish|submit|i am done|i m done|im done|i have finished|i am finished')],
+  ['stop', R('stop|quiet|silence|shush|be quiet|stop talking|stop reading|stop speaking')],
+  ['pause', R('pause|pause (?:exam|test)|hold on|take break|(?:exam|test) pause')],
+  ['resume', R('resume|unpause|resume (?:exam|test)|continue (?:exam|test)|carry on|go on|i am back|i m back|(?:exam|test) resume')],
+  ['start', R('(?:start|begin)(?: (?:exam|test))?|(?:exam|test) start|ready|i am ready|i m ready|im ready')],
+  ['read-last', R(`${READ}(?: out)? last(?: part| line| sentence| bit)?|last(?: part| line| sentence)? ${READ}`)],
+  ['read-question', R(`${READ}(?: out)?(?: me)? question|question ${READ}|what (?:is|was) question|question what(?: is| was)?|what question`)],
+  ['read-answer', R(`read(?: back| out)?|${READ}(?: out| back)?(?: me)? (?:answer|all|everything|what i wrote|what i have written)|answer ${READ}(?: back)?|read answer back|what did i write|what have i written`)],
+  ['play-audio', R('play(?: back)?(?: last)?(?: recording| audio| voice)?|(?:recording|audio|voice) play|listen(?: to)? recording')],
+  ['redo', R('redo|restore|put back|bring back|undo undo|back put')],
+  ['undo', R('undo|delete|remove|erase|scratch|(?:undo|delete|remove|erase) (?:last|last part|last line|last sentence|last word)|(?:last|last part) (?:undo|delete|remove|erase)')],
+  ['next', R('(?:go(?: to)? )?next(?: question| one| page)?(?: go)?|skip(?: question)?|move on|forward(?: go)?|go forward|question next')],
+  ['previous', R('(?:go(?: to)? )?previous(?: question| one| page)?(?: go)?|go back|back(?: go)?|last question|question previous|back question')],
+  ['math-mode', R('(?:switch to |turn on |go to )?(?:maths?|mathematics|equation)(?: mode(?: on)?| on)|(?:switch|go) to maths?|mode maths?')],
+  ['text-mode', R('(?:switch to |turn on |go to )?(?:text|words?|normal|writing)(?: mode(?: on)?| on)|maths? (?:mode )?off|switch to text|mode text')],
+  ['help', R('help(?: me)?|commands|what can i say|show commands|list commands|what are commands|i need help|help commands')],
+];
+
+const TIME_WORDS = new Set(['how', 'much', 'many', 'time', 'left', 'remaining', 'remain', 'remains', 'is', 'are', 'there', 'do', 'i', 'have', 'what', 'minutes', 'still', 'check', 'we', 'got', 'tell', 'me']);
+
+const MAX_STRICT_WORDS = 7;
+
+function matchStrict(ws: string[]): CommandMatch | null {
+  if (!ws.length || ws.length > MAX_STRICT_WORDS) return null;
+  const s = ws.join(' ');
+  for (const re of GOTO_PATTERNS) {
+    const m = re.exec(s);
+    if (m) {
+      const n = parseNumber(m[1]);
+      if (n && n > 0) return { command: 'goto', n };
+    }
+  }
+  for (const [command, re] of STRICT_RULES) if (re.test(s)) return { command };
+  if (ws.every((w) => TIME_WORDS.has(w)) && (ws.includes('time') || ws.includes('minutes'))) return { command: 'time' };
+  return null;
+}
+
+// ---------------------------------------------------------------------------
+// Non-strict keyword rules (Ctrl takes). Checked in order after the strict rules.
+
+function matchKeywords(words: string[]): CommandMatch | null {
+  const t = words.join(' ');
   const has = (...ws: string[]) => ws.every((w) => words.includes(w));
   const any = (...ws: string[]) => ws.some((w) => words.includes(w));
 
-  if (/^(yes|yeah|yep|confirm|confirmed|yes please|yes finish|yes end|correct)$/.test(t)) return { command: 'yes' };
-  if (/^(no|nope|cancel|no thanks|continue|keep going)$/.test(t)) return { command: 'no' };
   // Whisper often hears "end exam" as "and exam".
   if ((any('end', 'and', 'finish', 'submit', 'complete', 'stop') && any('exam', 'test', 'paper')) || t === 'i am done' || t === 'i m done') return { command: 'finish' };
   if (any('stop', 'quiet', 'silence', 'shush') && words.length <= 3) return { command: 'stop' };
+  if (any('pause')) return { command: 'pause' };
+  if (any('resume', 'unpause')) return { command: 'resume' };
   if (any('go', 'goto', 'jump', 'open') && any('question', 'number')) {
     const n = questionNumber(words);
     if (n) return { command: 'goto', n };
@@ -109,12 +365,31 @@ export function matchCommand(raw: string): CommandMatch | null {
   if (any('previous', 'back') || has('last', 'question')) return { command: 'previous' };
   if (any('math', 'maths', 'mathematics', 'equation') && any('mode', 'on')) return { command: 'math-mode' };
   if (any('text', 'words', 'word', 'normal', 'writing') && any('mode', 'on')) return { command: 'text-mode' };
+  if (any('start', 'begin') && words.length <= 3) return { command: 'start' };
   if (any('time', 'clock', 'minutes')) return { command: 'time' };
   if (any('help', 'commands', 'options')) return { command: 'help' };
   return null;
 }
 
+/**
+ * Find the command in a take.
+ * Non-strict (Ctrl take): fixed keyword rules, checked in order.
+ * Strict (hands-free take): the WHOLE utterance must be a command phrase, after polite fillers are removed.
+ * Return null when no rule matches.
+ */
+export function matchCommand(raw: string, opts?: { strict?: boolean }): CommandMatch | null {
+  const ws = speechWords(raw);
+  if (!ws.length) return null;
+  const canon = canonWords(ws);
+  const strict = matchStrict(stripFillers(canon));
+  if (strict || opts?.strict) return strict;
+  return matchKeywords(canon);
+}
+
 /** Spoken list of commands, for help and the guide. */
-export function commandHelpText(): string {
-  return COMMANDS.map((c) => `Say "${c.say}". ${c.does}`).join(' ');
+export function commandHelpText(lang: Lang = 'en'): string {
+  if (lang === 'en') return COMMANDS.map((c) => `Say "${c.say}". ${c.does}`).join(' ');
+  const say = COMMAND_SAY[lang];
+  const phrases = COMMANDS.map((c) => say[c.command]).filter(Boolean);
+  return `${msg(lang, 'commandsList')} ${phrases.join(', ')}. ${msg(lang, 'englishAlso')}`;
 }

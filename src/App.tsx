@@ -1,28 +1,32 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Setup } from './ui/Setup';
 import { ExamScreen } from './ui/ExamScreen';
 import { Finish } from './ui/Finish';
 import { RulesHelp } from './ui/RulesHelp';
-import { Guide } from './ui/Guide';
-import { loadSettings, saveSettings, speaker, getStt, type Settings } from './voice/instance';
+import { Talk } from './ui/Talk';
+import { loadVoices } from './voice/loader';
+import { live as voiceLive, loadSettings, saveSettings, speaker, getStt, type Settings } from './voice/instance';
 import { clearAudio, loadSession, newSession, saveSession, type Session } from './store/session';
 import type { Exam } from './exam/types';
 
 export default function App() {
   const [settings, setSettings] = useState<Settings>(loadSettings);
   const [session, setSession] = useState<Session | null>(loadSession);
-  const [phase, setPhase] = useState<'setup' | 'guide' | 'exam' | 'finish'>('setup');
+  const [phase, setPhase] = useState<'setup' | 'talk' | 'exam' | 'finish'>('setup');
   const [pending, setPending] = useState<{ exam: Exam; student: Session['student'] } | null>(null);
   const [live, setLive] = useState('');
   const [showRules, setShowRules] = useState(false);
-  const settingsRef = useRef(settings);
-  settingsRef.current = settings;
+  voiceLive.settings = settings;
 
   useEffect(() => saveSettings(settings), [settings]);
   useEffect(() => saveSession(session), [session]);
   useEffect(() => {
     document.documentElement.classList.toggle('large', settings.largeText);
     speaker.engine = settings.ttsEngine;
+    speaker.indicEngine = settings.sarvamKey || settings.indicVoice !== 'sarvam' ? settings.indicVoice : 'auto';
+    speaker.sarvamKey = settings.sarvamKey;
+    speaker.lang = settings.lang;
+    document.documentElement.lang = settings.lang;
     speaker.voice = settings.voice;
     speaker.rate = settings.rate;
   }, [settings]);
@@ -36,23 +40,28 @@ export default function App() {
 
   const update = useCallback((fn: (s: Session) => Session) => setSession((s) => (s ? fn(s) : s)), []);
 
-  // Sign-in is done. Show the guide. The exam (and its timer) starts after the guide.
+  // Voices are loaded. The app now talks the student through sign-in. The timer starts after that.
   const start = (exam: Exam, student: Session['student']) => {
     setPending({ exam, student });
-    setPhase('guide');
+    setPhase('talk');
   };
 
-  const beginExam = () => {
+  const beginExam = (student: Session['student']) => {
     if (!pending) return;
-    setSession(newSession(pending.exam, pending.student));
+    setSession(newSession(pending.exam, student));
     setPending(null);
     setPhase('exam');
   };
 
-  const resume = () => {
+  const resume = async () => {
     if (!getStt().model) {
-      void announce('Load the voice models first, then resume.', true);
-      return;
+      void announce('Loading the voice. Please wait.', true);
+      try {
+        await loadVoices(settings, () => undefined);
+      } catch (e) {
+        void announce(String((e as Error).message), true);
+        return;
+      }
     }
     setPhase(session?.finishedAt ? 'finish' : 'exam');
   };
@@ -81,7 +90,7 @@ export default function App() {
                   A saved session exists: <strong>{session.exam.title}</strong>
                   {session.student.name && ` for ${session.student.name}`}.
                 </p>
-                <button onClick={resume}>Resume saved session</button>
+                <button onClick={() => void resume()}>Resume saved session</button>
                 <button className="danger" onClick={clear}>
                   Delete saved session
                 </button>
@@ -96,7 +105,7 @@ export default function App() {
             {showRules && <RulesHelp />}
           </>
         )}
-        {phase === 'guide' && pending && <Guide exam={pending.exam} announce={announce} onStart={beginExam} />}
+        {phase === 'talk' && pending && <Talk exam={pending.exam} settings={settings} onSettings={setSettings} student={pending.student} onDone={beginExam} />}
         {phase === 'exam' && session && (
           <ExamScreen
             session={session}
@@ -122,7 +131,7 @@ export default function App() {
         )}
       </div>
       <footer className="foot">
-        Scribeless · open-source Whisper speech-to-text and Kokoro voice, running in your browser · audio stays on this device ·{' '}
+        Scribeless · open-source Whisper (incl. Indian-language fine-tunes), Kokoro and MMS voices, running in your browser · audio stays on this device unless Sarvam is turned on ·{' '}
         <a href="https://github.com/Nikhil-Nagendra/scribeless">source code</a>
       </footer>
     </>

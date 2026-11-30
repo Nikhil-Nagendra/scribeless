@@ -1,0 +1,77 @@
+// Spoken choices for multiple-choice and true/false questions.
+// A single letter counts only when the utterance is just the letter, or "option X", "answer is X", "X is correct".
+// So "it is a cell" is not option A.
+
+import { fold, parseIndicNumber, speechWords } from './indic';
+
+export const optionLetter = (i: number) => 'ABCDEF'[i];
+
+const LETTER_TABLE: [number, string[]][] = [
+  [0, ['a', 'ay', 'eh', 'ae', 'ei', 'ए', 'ऐ', 'अ', 'क', 'ಎ', 'ಏ', 'ஏ', 'எ', 'ఎ', 'ఏ']],
+  [1, ['b', 'be', 'bee', 'bi', 'बी', 'ब', 'ख', 'ಬಿ', 'ಬೀ', 'பி', 'பீ', 'బి', 'బీ']],
+  [2, ['c', 'see', 'sea', 'si', 'cee', 'सी', 'स', 'ग', 'ಸಿ', 'ಸೀ', 'சி', 'சீ', 'ஸி', 'ஸீ', 'సి', 'సీ']],
+  [3, ['d', 'dee', 'di', 'डी', 'द', 'घ', 'ಡಿ', 'ಡೀ', 'டி', 'டீ', 'డి', 'డీ']],
+  [4, ['e', 'ee', 'ई', 'इ', 'ಇ', 'ಈ', 'இ', 'ஈ', 'ఇ', 'ఈ']],
+  [5, ['f', 'ef', 'eff', 'एफ', 'ಎಫ್', 'எஃப்', 'எப்', 'ఎఫ్']],
+];
+
+const ENGLISH_NUMBERS: Record<string, number> = {
+  one: 1, first: 1, two: 2, second: 2, three: 3, third: 3, four: 4, fourth: 4, five: 5, fifth: 5, six: 6, sixth: 6,
+};
+
+/** Words around the choice that carry no choice: "option", "the answer is", "is correct", "ऑप्शन", "ಆಯ್ಕೆ" ... */
+const OPTION_FILLERS = [
+  'option', 'options', 'choice', 'answer', 'the', 'is', 'it', 'its', 's', 'i', 'think', 'my', 'correct', 'right', 'number', 'letter',
+  'please', 'say', 'choose', 'select', 'pick', 'go', 'with', 'will', 'll', 'am', 'want', 'final', 'okay', 'ok',
+  'ऑप्शन', 'आप्शन', 'ओप्शन', 'विकल्प', 'उत्तर', 'जवाब', 'सही', 'है', 'मेरा', 'नंबर', 'वाला', 'hai', 'sahi', 'mera',
+  'ಆಪ್ಷನ್', 'ಆಯ್ಕೆ', 'ಉತ್ತರ', 'ಸರಿ', 'ಸರಿಯಾದ', 'ನನ್ನ', 'ಆಗಿದೆ', 'ನಂಬರ್',
+  'ஆப்ஷன்', 'ஆப்சன்', 'விருப்பம்', 'பதில்', 'சரியான', 'சரி', 'என்', 'நம்பர்',
+  'ఆప్షన్', 'ఎంపిక', 'జవాబు', 'సమాధానం', 'సరైన', 'సరైనది', 'నా', 'నంబర్',
+];
+
+const LETTERS = new Map<string, number>();
+for (const [i, ws] of LETTER_TABLE) for (const w of ws) LETTERS.set(fold(w), i);
+const FILLERS = new Set(OPTION_FILLERS.map(fold));
+
+/** Index (0-based) of the spoken option, or null when unclear or out of range. */
+export function matchOption(raw: string, count: number): number | null {
+  const ws = speechWords(raw).filter((w) => !FILLERS.has(w));
+  if (ws.length !== 1) return null;
+  const w = ws[0];
+  let i = LETTERS.get(w);
+  if (i === undefined) {
+    const n = ENGLISH_NUMBERS[w] ?? parseIndicNumber(w);
+    if (n !== undefined) i = n - 1;
+  }
+  return i !== undefined && i >= 0 && i < count ? i : null;
+}
+
+const TRUE_WORDS = new Set(
+  ['true', 'tru', 'troo', 'right', 'correct', 'sahi', 'sach', 'satya', 'सही', 'सच', 'सत्य', 'ठीक', 'ट्रू', 'ಸರಿ', 'ನಿಜ', 'ಟ್ರೂ', 'சரி', 'உண்மை', 'ட்ரூ', 'ఒప్పు', 'సరైనది', 'సరి', 'నిజం', 'ట్రూ'].map(fold),
+);
+const FALSE_WORDS = new Set(
+  ['false', 'falls', 'fals', 'wrong', 'incorrect', 'galat', 'jhooth', 'jhoot', 'गलत', 'झूठ', 'असत्य', 'फॉल्स', 'ತಪ್ಪು', 'ಸುಳ್ಳು', 'ಫಾಲ್ಸ್', 'தவறு', 'தப்பு', 'பொய்', 'ஃபால்ஸ்', 'తప్పు', 'అబద్ధం', 'ఫాల్స్'].map(fold),
+);
+const NEGATIONS = new Set(['not', 'isn', 'nahi', 'nahin', 'नहीं', 'नही', 'ಅಲ್ಲ', 'அல்ல', 'இல்லை', 'కాదు'].map(fold));
+const TF_FILLERS = new Set(
+  ['it', 'is', 'its', 's', 't', 'the', 'this', 'that', 'statement', 'answer', 'i', 'think', 'say', 'was', 'my', 'option', 'very', 'absolutely', 'definitely', 'completely',
+    'है', 'hai', 'यह', 'ये', 'उत्तर', 'ಇದು', 'ಆಗಿದೆ', 'ಉತ್ತರ', 'அது', 'இது', 'பதில்', 'ఇది', 'అది', 'జవాబు'].map(fold),
+);
+
+/** True or false from a short reply ("it is true", "wrong", "सही", "ತಪ್ಪು", "சரி", "ఒప్పు"). Null when unclear. */
+export function matchTrueFalse(raw: string): boolean | null {
+  const ws = speechWords(raw).filter((w) => !TF_FILLERS.has(w));
+  if (!ws.length || ws.length > 3) return null;
+  let t = 0;
+  let f = 0;
+  let neg = false;
+  for (const w of ws) {
+    if (TRUE_WORDS.has(w)) t++;
+    else if (FALSE_WORDS.has(w)) f++;
+    else if (NEGATIONS.has(w)) neg = true;
+    else return null;
+  }
+  if (t && !f) return !neg;
+  if (f && !t) return neg;
+  return null;
+}

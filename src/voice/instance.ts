@@ -1,7 +1,8 @@
 // One shared instance of each voice part for the whole app.
 import { Earcons, Speaker, SttClient } from './engine';
 import { Recorder } from './recorder';
-import type { SttModelId } from './types';
+import { defaultSttModel, STT_MODELS, type SttModelId } from './types';
+import type { Lang } from '../lib/i18n';
 
 export const recorder = new Recorder();
 export const earcons = new Earcons();
@@ -13,12 +14,26 @@ export function getStt(): SttClient {
 }
 
 export interface Settings {
-  sttModel: SttModelId;
+  /** Language of the conversation and of the answers. */
+  lang: Lang;
+  /** Model per language. Empty = the best default for this device. */
+  sttModels: Partial<Record<Lang, SttModelId>>;
   preferGpu: boolean;
+  /** English voice. */
   ttsEngine: 'kokoro' | 'system';
+  /** Voice for Indian languages. */
+  indicVoice: 'auto' | 'mms' | 'system' | 'sarvam';
+  /** Speech-to-text engine. Sarvam is cloud and opt-in. */
+  sttEngine: 'local' | 'sarvam';
+  sarvamKey: string;
   voice: string;
   rate: number;
+  /** Silence (ms) that ends an answer. Longer gives more time to think. */
+  pauseMs: number;
   readBackEach: boolean;
+  askLanguage: boolean;
+  /** Stop the voice when the student talks over it. */
+  bargeIn: boolean;
   largeText: boolean;
 }
 
@@ -30,23 +45,39 @@ export const KOKORO_VOICES: { id: string; label: string }[] = [
   { id: 'bm_george', label: 'George (UK English, male)' },
 ];
 
-const KEY = 'scribeless.settings.v1';
+const KEY = 'scribeless.settings.v2';
 
 export function hasWebGpu(): boolean {
   return typeof navigator !== 'undefined' && 'gpu' in navigator;
 }
 
 export function defaultSettings(): Settings {
+  const nav = typeof navigator !== 'undefined' ? navigator.language.slice(0, 2) : 'en';
   return {
-    sttModel: hasWebGpu() ? 'onnx-community/whisper-small.en' : 'onnx-community/whisper-base.en',
+    lang: (['hi', 'kn', 'ta', 'te'].includes(nav) ? nav : 'en') as Lang,
+    sttModels: {},
     preferGpu: true,
-    // Kokoro is fast on a GPU. On the processor it is slow, so use the system voice.
+    // Kokoro is fast on a GPU. On the processor it is slow, so use the system voice (it can be Indian English).
     ttsEngine: hasWebGpu() ? 'kokoro' : 'system',
+    indicVoice: 'auto',
+    sttEngine: 'local',
+    sarvamKey: '',
     voice: 'af_heart',
     rate: 1,
+    pauseMs: 2000,
     readBackEach: true,
+    askLanguage: true,
+    bargeIn: true,
     largeText: false,
   };
+}
+
+/** The model to use for a language on this device. */
+export function sttModelFor(s: Settings, lang: Lang): SttModelId {
+  const gpu = hasWebGpu() && s.preferGpu;
+  const pick = s.sttModels[lang];
+  const m = STT_MODELS.find((x) => x.id === pick && x.langs.includes(lang) && (!x.gpuOnly || gpu));
+  return m ? m.id : defaultSttModel(lang, gpu);
 }
 
 export function loadSettings(): Settings {
@@ -66,3 +97,6 @@ export function saveSettings(s: Settings) {
     /* ignore */
   }
 }
+
+/** Settings the voice loop reads at run time. App keeps it in sync. */
+export const live: { settings: Settings } = { settings: defaultSettings() };

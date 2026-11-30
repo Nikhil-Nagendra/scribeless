@@ -1,17 +1,59 @@
-export type SttModelId =
-  | 'onnx-community/whisper-base.en'
-  | 'onnx-community/whisper-small.en'
-  | 'onnx-community/whisper-large-v3-turbo';
+import type { Lang } from '../lib/i18n';
 
-export const STT_MODELS: { id: SttModelId; label: string; size: string; gpuOnly: boolean }[] = [
-  { id: 'onnx-community/whisper-base.en', label: 'Whisper base (fast)', size: 'about 140 MB', gpuOnly: false },
-  { id: 'onnx-community/whisper-small.en', label: 'Whisper small (accurate)', size: 'about 250 to 330 MB', gpuOnly: false },
-  { id: 'onnx-community/whisper-large-v3-turbo', label: 'Whisper large v3 turbo (most accurate, needs GPU)', size: 'about 570 MB', gpuOnly: true },
+export type SttModelId = string;
+
+export interface SttModel {
+  id: SttModelId;
+  label: string;
+  size: string;
+  langs: Lang[];
+  /** Too slow without a graphics card. */
+  gpuOnly: boolean;
+  /** Who trained it. Shown to the invigilator. */
+  source: string;
+}
+
+/**
+ * A short text in the language's own script. Whisper reads it as "what came before", so it writes
+ * the answer in that script (without it, Telugu came out in Latin letters). Never written in the answer.
+ */
+export const SCRIPT_PROMPT: Record<Lang, string> = {
+  en: '',
+  hi: 'नमस्ते। मेरा नाम राम है। यह हिंदी परीक्षा है।',
+  kn: 'ನಮಸ್ಕಾರ. ನನ್ನ ಹೆಸರು ರಾಮು. ಇದು ಕನ್ನಡ ಪರೀಕ್ಷೆ.',
+  ta: 'வணக்கம். என் பெயர் ராமு. இது தமிழ் தேர்வு.',
+  te: 'నమస్కారం. నా పేరు రాము. ఇది తెలుగు పరీక్ష.',
+};
+
+/**
+ * Open-source Whisper models that run in the browser. The Indian-language models are
+ * Whisper fine-tunes trained on Indian speech (IIT Madras Speech Lab, vasista22), so they
+ * understand Indian accents and names much better than the English-only models.
+ */
+export const STT_MODELS: SttModel[] = [
+  { id: 'onnx-community/whisper-large-v3-turbo', label: 'Whisper large v3 turbo (best for Telugu; slower)', size: 'about 570 MB', langs: ['en', 'hi', 'kn', 'ta', 'te'], gpuOnly: true, source: 'OpenAI Whisper, MIT' },
+  { id: 'onnx-community/whisper-hindi-small-ONNX', label: 'Whisper small Hindi (trained on Indian Hindi speech)', size: 'about 250 MB', langs: ['hi'], gpuOnly: false, source: 'vasista22 / IIT Madras, Apache-2.0' },
+  { id: 'onnx-community/whisper-kannada-base-ONNX', label: 'Whisper base Kannada (trained on Kannada speech)', size: 'about 140 MB', langs: ['kn'], gpuOnly: false, source: 'vasista22 / IIT Madras, Apache-2.0' },
+  { id: 'onnx-community/whisper-small', label: 'Whisper small multilingual (fast; good for Tamil)', size: 'about 250 MB', langs: ['en', 'hi', 'kn', 'ta', 'te'], gpuOnly: false, source: 'OpenAI Whisper, MIT' },
+  { id: 'onnx-community/whisper-small.en', label: 'Whisper small English (fast; Indian names helped by a prompt)', size: 'about 250 MB', langs: ['en'], gpuOnly: false, source: 'OpenAI Whisper, MIT' },
+  { id: 'onnx-community/whisper-base.en', label: 'Whisper base English-only (fast, weak on accents)', size: 'about 140 MB', langs: ['en'], gpuOnly: false, source: 'OpenAI Whisper, MIT' },
 ];
+
+/** Best default model for a language, with or without a graphics card. */
+export function defaultSttModel(lang: Lang, gpu: boolean): SttModelId {
+  if (lang === 'hi') return 'onnx-community/whisper-hindi-small-ONNX';
+  if (lang === 'kn') return 'onnx-community/whisper-kannada-base-ONNX';
+  if (lang === 'en') return 'onnx-community/whisper-small.en';
+  // Tested: for Telugu only the large model writes Telugu script. Small writes Latin letters.
+  if (lang === 'te' && gpu) return 'onnx-community/whisper-large-v3-turbo';
+  return 'onnx-community/whisper-small';
+}
+
+export const modelsFor = (lang: Lang) => STT_MODELS.filter((m) => m.langs.includes(lang));
 
 export type SttRequest =
   | { type: 'load'; model: SttModelId; preferGpu: boolean }
-  | { type: 'transcribe'; id: number; audio: Float32Array; model: SttModelId };
+  | { type: 'transcribe'; id: number; audio: Float32Array; lang: string; prompt?: string };
 
 export type SttResponse =
   | { type: 'progress'; loaded: number; total: number }
@@ -28,4 +70,19 @@ export type TtsResponse =
   | { type: 'ready'; device: 'webgpu' | 'wasm' }
   | { type: 'chunk'; id: number; audio: Float32Array; sampleRate: number }
   | { type: 'done'; id: number }
+  | { type: 'error'; id?: number; message: string };
+
+/** MMS-TTS (Meta, open weights) voices for Indian languages. They run in the browser. */
+export const MMS_MODELS: Partial<Record<Lang, string>> = {
+  hi: 'Xenova/mms-tts-hin',
+  kn: 'onnx-community/mms-tts-kan-ONNX',
+  ta: 'payam1394/traxlate-mms-tts-tam',
+  te: 'ravivarmapatturi/vayyuedge-mms-tts-tel-onnx',
+};
+
+export type MmsRequest = { type: 'load'; lang: Lang } | { type: 'speak'; id: number; lang: Lang; text: string };
+export type MmsResponse =
+  | { type: 'progress'; loaded: number; total: number }
+  | { type: 'ready'; lang: Lang }
+  | { type: 'audio'; id: number; audio: Float32Array; sampleRate: number }
   | { type: 'error'; id?: number; message: string };

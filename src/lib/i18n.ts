@@ -1,0 +1,443 @@
+// Languages and spoken messages. The app speaks these texts to the student.
+// English follows ASD-STE100: short sentences, one instruction in each sentence, simple words.
+// Indian-language texts use a simple spoken register. English loanwords stay where people use them.
+
+import { isIndicWord, speechWords } from './indic';
+
+export type Lang = 'en' | 'hi' | 'kn' | 'ta' | 'te';
+
+export interface LangInfo {
+  code: Lang;
+  /** English name. */
+  name: string;
+  /** Name in its own script. */
+  native: string;
+  /** Tag for speech synthesis. */
+  bcp47: string;
+  /** Language code for Whisper. */
+  whisper: string;
+}
+
+export const LANGS: LangInfo[] = [
+  { code: 'en', name: 'English', native: 'English', bcp47: 'en-IN', whisper: 'en' },
+  { code: 'hi', name: 'Hindi', native: 'हिन्दी', bcp47: 'hi-IN', whisper: 'hi' },
+  { code: 'kn', name: 'Kannada', native: 'ಕನ್ನಡ', bcp47: 'kn-IN', whisper: 'kn' },
+  { code: 'ta', name: 'Tamil', native: 'தமிழ்', bcp47: 'ta-IN', whisper: 'ta' },
+  { code: 'te', name: 'Telugu', native: 'తెలుగు', bcp47: 'te-IN', whisper: 'te' },
+];
+
+export function langInfo(l: Lang): LangInfo {
+  return LANGS.find((x) => x.code === l) ?? LANGS[0];
+}
+
+const EN = {
+  welcome: 'Welcome to Scribeless. I help you write your exam by speaking. You do not need the keyboard.',
+  loading: 'Please wait. I am loading the voice. The first time, this takes one or two minutes.',
+  loadingProgress: 'Still loading. {pct} percent.',
+  ready: 'The voice is ready.',
+  askLanguage: 'Which language do you want to use? Say English, Hindi, Kannada, Tamil, or Telugu.',
+  languageSet: 'You chose {lang}.',
+  askName: 'What is your name?',
+  confirmName: 'I heard {name}. Is that correct? Say yes or no.',
+  askNameAgain: 'Please say your name again, slowly.',
+  askSpellName: 'Please spell your name. Say one letter at a time.',
+  askCandidate: 'What is your roll number? Say it one digit at a time.',
+  confirmCandidate: 'I heard {code}. Is that correct? Say yes or no.',
+  noNumber: 'I did not hear a number. Please say it again.',
+  thanks: 'Thank you, {name}.',
+  guideOffer: 'Do you want a short guide on how to use the app? Say yes or no.',
+  guideHow:
+    'Here is how it works. I read each question to you. Then you speak your answer. When you stop speaking, I write your words. Then I read them back to you. I do not change your words.',
+  guideCommands:
+    'To control the app, say a command. For example: next question, previous question, read the question, read my answer, undo, how much time, or finish exam.',
+  guideFix: 'If I write something wrong, say undo. Then say it again.',
+  guideMaths: 'For maths, say math before the maths, and end math after it. For example: math x squared plus 2 end math.',
+  guidePracticeAnswer: 'Let us practise. Say any short sentence.',
+  guidePracticeCommand: 'Good. Now say a command. For example, say: read my answer.',
+  guideHeardCommand: 'Good. You said the command: {cmd}.',
+  guideDone: 'The guide is finished.',
+  examIntro: 'The exam is {title}. It has {n} questions. You have {min} minutes. Say start when you are ready.',
+  sayStart: 'Say start when you are ready.',
+  timerStarted: 'The timer has started.',
+  questionIntro: 'Question {n} of {total}.',
+  marks: '{marks} marks.',
+  speakAnswer: 'Speak your answer.',
+  mcqPrompt: 'Say the letter of your choice. For example, say option A.',
+  optionsAre: 'The options are:',
+  tfPrompt: 'Say true or false.',
+  wrote: 'I wrote:',
+  chose: 'You chose option {letter}: {option}.',
+  choseTF: 'You chose {value}.',
+  trueWord: 'true',
+  falseWord: 'false',
+  noSpeech: 'I did not hear you. Please speak again.',
+  notUnderstood: 'I did not understand. Please say it again.',
+  removed: 'I removed: {text}',
+  nothingToRemove: 'There is nothing to remove.',
+  putBack: 'I put it back.',
+  noAnswerYet: 'This question has no answer yet.',
+  yourAnswer: 'Your answer is:',
+  lastQuestion: 'This is the last question. Say finish exam when you are done.',
+  firstQuestion: 'This is the first question.',
+  noSuchQuestion: 'There is no question {n}.',
+  timeLeft: '{min} minutes left.',
+  fiveMinutes: 'Five minutes left.',
+  timeUp: 'Time is up. Your answers are saved.',
+  confirmFinish: 'Do you want to finish the exam? {answered} of {total} questions have answers. Say yes or no.',
+  finished: 'The exam is finished. Your answers are saved. Thank you, and good luck.',
+  continueExam: 'OK. We continue.',
+  paused: 'Paused. Say resume to continue.',
+  resumed: 'I am listening again.',
+  help:
+    'You can say: next question, previous question, go to question 3, read the question, read my answer, undo, put back, how much time, pause, or finish exam. Anything else you say is written in your answer.',
+  mathMode: 'Maths mode. All that you say is written as maths.',
+  textMode: 'Text mode.',
+  sttFailed: 'Speech recognition failed. Please try again.',
+  saySpeak: 'I am listening.',
+  yesWord: 'yes',
+  noWord: 'no',
+  commandsList: 'You can say these commands:',
+  englishAlso: 'English commands also work.',
+};
+
+export type MsgKey = keyof typeof EN;
+
+const HI: Record<MsgKey, string> = {
+  welcome: 'स्क्राइबलेस में आपका स्वागत है। यहाँ आप बोलकर अपनी परीक्षा लिख सकते हैं। कीबोर्ड की ज़रूरत नहीं है।',
+  loading: 'कृपया रुकिए। आवाज़ लोड हो रही है। पहली बार इसमें एक या दो मिनट लगते हैं।',
+  loadingProgress: 'अभी लोड हो रहा है। {pct} प्रतिशत।',
+  ready: 'आवाज़ तैयार है।',
+  askLanguage: 'आप कौन सी भाषा इस्तेमाल करना चाहते हैं? बोलिए: इंग्लिश, हिंदी, कन्नड़, तमिल या तेलुगु।',
+  languageSet: 'आपने {lang} चुनी है।',
+  askName: 'आपका नाम क्या है?',
+  confirmName: 'मैंने सुना {name}। क्या यह सही है? हाँ या नहीं बोलिए।',
+  askNameAgain: 'कृपया अपना नाम फिर से धीरे-धीरे बोलिए।',
+  askSpellName: 'कृपया अपने नाम की स्पेलिंग बोलिए। एक बार में एक अक्षर बोलिए।',
+  askCandidate: 'आपका रोल नंबर क्या है? एक बार में एक अंक बोलिए।',
+  confirmCandidate: 'मैंने सुना {code}। क्या यह सही है? हाँ या नहीं बोलिए।',
+  noNumber: 'मुझे कोई नंबर सुनाई नहीं दिया। कृपया फिर से बोलिए।',
+  thanks: 'धन्यवाद, {name}।',
+  guideOffer: 'क्या आप ऐप चलाने का छोटा सा तरीका सुनना चाहते हैं? हाँ या नहीं बोलिए।',
+  guideHow:
+    'यह ऐसे काम करता है। हर प्रश्न आपको पढ़कर सुनाया जाएगा। फिर आप अपना उत्तर बोलिए। जब आप बोलना बंद करेंगे, आपके शब्द लिख दिए जाएँगे। फिर वे आपको पढ़कर सुनाए जाएँगे। आपके शब्द बदले नहीं जाते।',
+  guideCommands:
+    'ऐप चलाने के लिए कोई कमांड बोलिए। जैसे: अगला प्रश्न, पिछला प्रश्न, प्रश्न पढ़ो, उत्तर पढ़ो, हटाओ, कितना समय बचा है, या परीक्षा खत्म करो। इंग्लिश कमांड भी चलते हैं।',
+  guideFix: 'अगर कुछ गलत लिखा जाए, तो हटाओ बोलिए। फिर उसे दोबारा बोलिए।',
+  guideMaths: 'गणित के लिए, पहले मैथ बोलिए। गणित के बाद एंड मैथ बोलिए। जैसे: मैथ x स्क्वेयर्ड प्लस 2 एंड मैथ।',
+  guidePracticeAnswer: 'चलिए अभ्यास करते हैं। कोई भी छोटा वाक्य बोलिए।',
+  guidePracticeCommand: 'बहुत अच्छा। अब एक कमांड बोलिए। जैसे, बोलिए: उत्तर पढ़ो।',
+  guideHeardCommand: 'बहुत अच्छा। आपने कमांड बोला: {cmd}।',
+  guideDone: 'गाइड खत्म हुई।',
+  examIntro: 'परीक्षा है: {title}। इसमें {n} प्रश्न हैं। आपके पास {min} मिनट हैं। तैयार हों तो शुरू बोलिए।',
+  sayStart: 'तैयार हों तो शुरू बोलिए।',
+  timerStarted: 'समय शुरू हो गया है।',
+  questionIntro: '{total} में से प्रश्न {n}।',
+  marks: '{marks} अंक।',
+  speakAnswer: 'अपना उत्तर बोलिए।',
+  mcqPrompt: 'अपने विकल्प का अक्षर बोलिए। जैसे, ऑप्शन ए बोलिए।',
+  optionsAre: 'विकल्प हैं:',
+  tfPrompt: 'सही या गलत बोलिए।',
+  wrote: 'मैंने लिखा:',
+  chose: 'आपने विकल्प {letter} चुना: {option}।',
+  choseTF: 'आपने चुना: {value}।',
+  trueWord: 'सही',
+  falseWord: 'गलत',
+  noSpeech: 'मुझे आपकी आवाज़ सुनाई नहीं दी। कृपया फिर से बोलिए।',
+  notUnderstood: 'मुझे समझ नहीं आया। कृपया फिर से बोलिए।',
+  removed: 'मैंने हटाया: {text}',
+  nothingToRemove: 'हटाने के लिए कुछ नहीं है।',
+  putBack: 'मैंने उसे वापस लगा दिया।',
+  noAnswerYet: 'इस प्रश्न का अभी कोई उत्तर नहीं है।',
+  yourAnswer: 'आपका उत्तर है:',
+  lastQuestion: 'यह आखिरी प्रश्न है। काम पूरा हो जाए तो परीक्षा खत्म करो बोलिए।',
+  firstQuestion: 'यह पहला प्रश्न है।',
+  noSuchQuestion: 'प्रश्न {n} नहीं है।',
+  timeLeft: '{min} मिनट बचे हैं।',
+  fiveMinutes: 'पाँच मिनट बचे हैं।',
+  timeUp: 'समय खत्म हो गया। आपके उत्तर सेव हो गए हैं।',
+  confirmFinish: 'क्या आप परीक्षा खत्म करना चाहते हैं? {total} में से {answered} प्रश्नों के उत्तर हैं। हाँ या नहीं बोलिए।',
+  finished: 'परीक्षा खत्म हुई। आपके उत्तर सेव हो गए हैं। धन्यवाद, और शुभकामनाएँ।',
+  continueExam: 'ठीक है। हम आगे चलते हैं।',
+  paused: 'परीक्षा रुकी हुई है। आगे चलने के लिए जारी रखो बोलिए।',
+  resumed: 'अब आप फिर से बोल सकते हैं।',
+  help:
+    'आप ये बोल सकते हैं: अगला प्रश्न, पिछला प्रश्न, प्रश्न 3 पर जाओ, प्रश्न पढ़ो, उत्तर पढ़ो, हटाओ, वापस लाओ, कितना समय बचा है, पॉज़, या परीक्षा खत्म करो। इंग्लिश कमांड भी चलते हैं। बाकी जो भी आप बोलेंगे, वह आपके उत्तर में लिखा जाएगा।',
+  mathMode: 'गणित मोड। आप जो भी बोलेंगे, वह गणित की तरह लिखा जाएगा।',
+  textMode: 'टेक्स्ट मोड।',
+  sttFailed: 'आवाज़ पहचानने में दिक्कत हुई। कृपया फिर से कोशिश कीजिए।',
+  saySpeak: 'अब बोलिए।',
+  yesWord: 'हाँ',
+  noWord: 'नहीं',
+  commandsList: 'आप ये कमांड बोल सकते हैं:',
+  englishAlso: 'इंग्लिश कमांड भी चलते हैं।',
+};
+
+const KN: Record<MsgKey, string> = {
+  welcome: 'ಸ್ಕ್ರೈಬ್‌ಲೆಸ್‌ಗೆ ಸ್ವಾಗತ. ಮಾತನಾಡಿ ಪರೀಕ್ಷೆ ಬರೆಯಲು ನಾನು ಸಹಾಯ ಮಾಡುತ್ತೇನೆ. ನಿಮಗೆ ಕೀಬೋರ್ಡ್ ಬೇಕಾಗಿಲ್ಲ.',
+  loading: 'ದಯವಿಟ್ಟು ಸ್ವಲ್ಪ ಕಾಯಿರಿ. ನಾನು ಧ್ವನಿಯನ್ನು ಲೋಡ್ ಮಾಡುತ್ತಿದ್ದೇನೆ. ಮೊದಲ ಬಾರಿ ಇದಕ್ಕೆ ಒಂದು ಅಥವಾ ಎರಡು ನಿಮಿಷ ಬೇಕು.',
+  loadingProgress: 'ಇನ್ನೂ ಲೋಡ್ ಆಗುತ್ತಿದೆ. {pct} ಪ್ರತಿಶತ.',
+  ready: 'ಧ್ವನಿ ಸಿದ್ಧವಾಗಿದೆ.',
+  askLanguage: 'ನೀವು ಯಾವ ಭಾಷೆ ಬಳಸಲು ಬಯಸುತ್ತೀರಿ? ಇಂಗ್ಲಿಷ್, ಹಿಂದಿ, ಕನ್ನಡ, ತಮಿಳು ಅಥವಾ ತೆಲುಗು ಎಂದು ಹೇಳಿ.',
+  languageSet: 'ನೀವು {lang} ಆಯ್ಕೆ ಮಾಡಿದ್ದೀರಿ.',
+  askName: 'ನಿಮ್ಮ ಹೆಸರು ಏನು?',
+  confirmName: 'ನನಗೆ {name} ಎಂದು ಕೇಳಿಸಿತು. ಇದು ಸರಿಯೇ? ಹೌದು ಅಥವಾ ಇಲ್ಲ ಎಂದು ಹೇಳಿ.',
+  askNameAgain: 'ದಯವಿಟ್ಟು ನಿಮ್ಮ ಹೆಸರನ್ನು ಮತ್ತೆ ನಿಧಾನವಾಗಿ ಹೇಳಿ.',
+  askSpellName: 'ದಯವಿಟ್ಟು ನಿಮ್ಮ ಹೆಸರಿನ ಸ್ಪೆಲ್ಲಿಂಗ್ ಹೇಳಿ. ಒಂದು ಸಲಕ್ಕೆ ಒಂದು ಅಕ್ಷರ ಹೇಳಿ.',
+  askCandidate: 'ನಿಮ್ಮ ರೋಲ್ ನಂಬರ್ ಏನು? ಒಂದು ಸಲಕ್ಕೆ ಒಂದು ಅಂಕಿ ಹೇಳಿ.',
+  confirmCandidate: 'ನನಗೆ {code} ಎಂದು ಕೇಳಿಸಿತು. ಇದು ಸರಿಯೇ? ಹೌದು ಅಥವಾ ಇಲ್ಲ ಎಂದು ಹೇಳಿ.',
+  noNumber: 'ನನಗೆ ಯಾವುದೇ ನಂಬರ್ ಕೇಳಿಸಲಿಲ್ಲ. ದಯವಿಟ್ಟು ಮತ್ತೆ ಹೇಳಿ.',
+  thanks: 'ಧನ್ಯವಾದ, {name}.',
+  guideOffer: 'ಆ್ಯಪ್ ಹೇಗೆ ಬಳಸುವುದು ಎಂದು ಒಂದು ಚಿಕ್ಕ ಮಾರ್ಗದರ್ಶನ ಬೇಕೇ? ಹೌದು ಅಥವಾ ಇಲ್ಲ ಎಂದು ಹೇಳಿ.',
+  guideHow:
+    'ಇದು ಹೀಗೆ ಕೆಲಸ ಮಾಡುತ್ತದೆ. ನಾನು ಪ್ರತಿ ಪ್ರಶ್ನೆಯನ್ನು ಓದುತ್ತೇನೆ. ನಂತರ ನೀವು ನಿಮ್ಮ ಉತ್ತರ ಹೇಳಿ. ನೀವು ಮಾತು ನಿಲ್ಲಿಸಿದಾಗ, ನಾನು ನಿಮ್ಮ ಮಾತುಗಳನ್ನು ಬರೆಯುತ್ತೇನೆ. ನಂತರ ಅವುಗಳನ್ನು ಓದಿ ಹೇಳುತ್ತೇನೆ. ನಾನು ನಿಮ್ಮ ಮಾತುಗಳನ್ನು ಬದಲಾಯಿಸುವುದಿಲ್ಲ.',
+  guideCommands:
+    'ಆ್ಯಪ್ ನಡೆಸಲು ಒಂದು ಕಮಾಂಡ್ ಹೇಳಿ. ಉದಾಹರಣೆಗೆ: ಮುಂದಿನ ಪ್ರಶ್ನೆ, ಹಿಂದಿನ ಪ್ರಶ್ನೆ, ಪ್ರಶ್ನೆ ಓದಿ, ಉತ್ತರ ಓದಿ, ಅಳಿಸಿ, ಎಷ್ಟು ಸಮಯ ಉಳಿದಿದೆ, ಅಥವಾ ಪರೀಕ್ಷೆ ಮುಗಿಸಿ. ಇಂಗ್ಲಿಷ್ ಕಮಾಂಡ್‌ಗಳೂ ಕೆಲಸ ಮಾಡುತ್ತವೆ.',
+  guideFix: 'ನಾನು ಏನಾದರೂ ತಪ್ಪು ಬರೆದರೆ, ಅಳಿಸಿ ಎಂದು ಹೇಳಿ. ನಂತರ ಅದನ್ನು ಮತ್ತೆ ಹೇಳಿ.',
+  guideMaths: 'ಗಣಿತಕ್ಕಾಗಿ, ಮೊದಲು ಮ್ಯಾಥ್ ಎಂದು ಹೇಳಿ. ಗಣಿತದ ನಂತರ ಎಂಡ್ ಮ್ಯಾಥ್ ಎಂದು ಹೇಳಿ. ಉದಾಹರಣೆಗೆ: ಮ್ಯಾಥ್ x ಸ್ಕ್ವೇರ್ಡ್ ಪ್ಲಸ್ 2 ಎಂಡ್ ಮ್ಯಾಥ್.',
+  guidePracticeAnswer: 'ಅಭ್ಯಾಸ ಮಾಡೋಣ. ಯಾವುದಾದರೂ ಒಂದು ಚಿಕ್ಕ ವಾಕ್ಯ ಹೇಳಿ.',
+  guidePracticeCommand: 'ಒಳ್ಳೆಯದು. ಈಗ ಒಂದು ಕಮಾಂಡ್ ಹೇಳಿ. ಉದಾಹರಣೆಗೆ, ಉತ್ತರ ಓದಿ ಎಂದು ಹೇಳಿ.',
+  guideHeardCommand: 'ಒಳ್ಳೆಯದು. ನೀವು ಹೇಳಿದ ಕಮಾಂಡ್: {cmd}.',
+  guideDone: 'ಮಾರ್ಗದರ್ಶನ ಮುಗಿಯಿತು.',
+  examIntro: 'ಪರೀಕ್ಷೆ: {title}. ಇದರಲ್ಲಿ {n} ಪ್ರಶ್ನೆಗಳಿವೆ. ನಿಮಗೆ {min} ನಿಮಿಷ ಸಮಯವಿದೆ. ನೀವು ಸಿದ್ಧರಾದಾಗ ಶುರು ಎಂದು ಹೇಳಿ.',
+  sayStart: 'ನೀವು ಸಿದ್ಧರಾದಾಗ ಶುರು ಎಂದು ಹೇಳಿ.',
+  timerStarted: 'ಸಮಯ ಶುರುವಾಗಿದೆ.',
+  questionIntro: '{total} ರಲ್ಲಿ ಪ್ರಶ್ನೆ {n}.',
+  marks: '{marks} ಅಂಕಗಳು.',
+  speakAnswer: 'ನಿಮ್ಮ ಉತ್ತರ ಹೇಳಿ.',
+  mcqPrompt: 'ನಿಮ್ಮ ಆಯ್ಕೆಯ ಅಕ್ಷರ ಹೇಳಿ. ಉದಾಹರಣೆಗೆ, ಆಪ್ಷನ್ ಎ ಎಂದು ಹೇಳಿ.',
+  optionsAre: 'ಆಯ್ಕೆಗಳು ಇವು:',
+  tfPrompt: 'ಸರಿ ಅಥವಾ ತಪ್ಪು ಎಂದು ಹೇಳಿ.',
+  wrote: 'ನಾನು ಬರೆದದ್ದು:',
+  chose: 'ನೀವು ಆಪ್ಷನ್ {letter} ಆಯ್ಕೆ ಮಾಡಿದ್ದೀರಿ: {option}.',
+  choseTF: 'ನೀವು {value} ಎಂದು ಆಯ್ಕೆ ಮಾಡಿದ್ದೀರಿ.',
+  trueWord: 'ಸರಿ',
+  falseWord: 'ತಪ್ಪು',
+  noSpeech: 'ನನಗೆ ನಿಮ್ಮ ಮಾತು ಕೇಳಿಸಲಿಲ್ಲ. ದಯವಿಟ್ಟು ಮತ್ತೆ ಹೇಳಿ.',
+  notUnderstood: 'ನನಗೆ ಅರ್ಥವಾಗಲಿಲ್ಲ. ದಯವಿಟ್ಟು ಮತ್ತೆ ಹೇಳಿ.',
+  removed: 'ನಾನು ಅಳಿಸಿದ್ದು: {text}',
+  nothingToRemove: 'ಅಳಿಸಲು ಏನೂ ಇಲ್ಲ.',
+  putBack: 'ನಾನು ಅದನ್ನು ವಾಪಸ್ ಹಾಕಿದ್ದೇನೆ.',
+  noAnswerYet: 'ಈ ಪ್ರಶ್ನೆಗೆ ಇನ್ನೂ ಉತ್ತರ ಇಲ್ಲ.',
+  yourAnswer: 'ನಿಮ್ಮ ಉತ್ತರ:',
+  lastQuestion: 'ಇದು ಕೊನೆಯ ಪ್ರಶ್ನೆ. ಮುಗಿದಾಗ ಪರೀಕ್ಷೆ ಮುಗಿಸಿ ಎಂದು ಹೇಳಿ.',
+  firstQuestion: 'ಇದು ಮೊದಲ ಪ್ರಶ್ನೆ.',
+  noSuchQuestion: 'ಪ್ರಶ್ನೆ {n} ಇಲ್ಲ.',
+  timeLeft: '{min} ನಿಮಿಷ ಉಳಿದಿದೆ.',
+  fiveMinutes: 'ಐದು ನಿಮಿಷ ಉಳಿದಿದೆ.',
+  timeUp: 'ಸಮಯ ಮುಗಿಯಿತು. ನಿಮ್ಮ ಉತ್ತರಗಳು ಸೇವ್ ಆಗಿವೆ.',
+  confirmFinish: 'ನೀವು ಪರೀಕ್ಷೆ ಮುಗಿಸಲು ಬಯಸುತ್ತೀರಾ? {total} ಪ್ರಶ್ನೆಗಳಲ್ಲಿ {answered} ಪ್ರಶ್ನೆಗಳಿಗೆ ಉತ್ತರ ಇದೆ. ಹೌದು ಅಥವಾ ಇಲ್ಲ ಎಂದು ಹೇಳಿ.',
+  finished: 'ಪರೀಕ್ಷೆ ಮುಗಿಯಿತು. ನಿಮ್ಮ ಉತ್ತರಗಳು ಸೇವ್ ಆಗಿವೆ. ಧನ್ಯವಾದ, ಶುಭವಾಗಲಿ.',
+  continueExam: 'ಸರಿ. ಮುಂದುವರಿಯೋಣ.',
+  paused: 'ವಿರಾಮ. ಮುಂದುವರಿಯಲು ಮುಂದುವರಿಸಿ ಎಂದು ಹೇಳಿ.',
+  resumed: 'ನಾನು ಮತ್ತೆ ಕೇಳುತ್ತಿದ್ದೇನೆ.',
+  help:
+    'ನೀವು ಹೀಗೆ ಹೇಳಬಹುದು: ಮುಂದಿನ ಪ್ರಶ್ನೆ, ಹಿಂದಿನ ಪ್ರಶ್ನೆ, ಪ್ರಶ್ನೆ 3, ಪ್ರಶ್ನೆ ಓದಿ, ಉತ್ತರ ಓದಿ, ಅಳಿಸಿ, ವಾಪಸ್ ಹಾಕಿ, ಎಷ್ಟು ಸಮಯ ಉಳಿದಿದೆ, ವಿರಾಮ, ಅಥವಾ ಪರೀಕ್ಷೆ ಮುಗಿಸಿ. ಇಂಗ್ಲಿಷ್ ಕಮಾಂಡ್‌ಗಳೂ ಕೆಲಸ ಮಾಡುತ್ತವೆ. ಬೇರೆ ಏನು ಹೇಳಿದರೂ ಅದನ್ನು ನಿಮ್ಮ ಉತ್ತರದಲ್ಲಿ ಬರೆಯಲಾಗುತ್ತದೆ.',
+  mathMode: 'ಗಣಿತ ಮೋಡ್. ನೀವು ಹೇಳುವುದೆಲ್ಲ ಗಣಿತವಾಗಿ ಬರೆಯಲಾಗುತ್ತದೆ.',
+  textMode: 'ಟೆಕ್ಸ್ಟ್ ಮೋಡ್.',
+  sttFailed: 'ಮಾತನ್ನು ಗುರುತಿಸಲು ಆಗಲಿಲ್ಲ. ದಯವಿಟ್ಟು ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.',
+  saySpeak: 'ನಾನು ಕೇಳುತ್ತಿದ್ದೇನೆ.',
+  yesWord: 'ಹೌದು',
+  noWord: 'ಇಲ್ಲ',
+  commandsList: 'ನೀವು ಈ ಕಮಾಂಡ್‌ಗಳನ್ನು ಹೇಳಬಹುದು:',
+  englishAlso: 'ಇಂಗ್ಲಿಷ್ ಕಮಾಂಡ್‌ಗಳೂ ಕೆಲಸ ಮಾಡುತ್ತವೆ.',
+};
+
+const TA: Record<MsgKey, string> = {
+  welcome: 'ஸ்கிரைப்லெஸ்-க்கு வரவேற்கிறோம். பேசியே தேர்வு எழுத நான் உதவுகிறேன். கீபோர்டு தேவையில்லை.',
+  loading: 'தயவுசெய்து காத்திருங்கள். குரலை ஏற்றுகிறேன். முதல் முறை இதற்கு ஒன்று அல்லது இரண்டு நிமிடங்கள் ஆகும்.',
+  loadingProgress: 'இன்னும் ஏற்றுகிறது. {pct} சதவீதம்.',
+  ready: 'குரல் தயாராக உள்ளது.',
+  askLanguage: 'எந்த மொழியைப் பயன்படுத்த விரும்புகிறீர்கள்? இங்கிலீஷ், இந்தி, கன்னடம், தமிழ், அல்லது தெலுங்கு என்று சொல்லுங்கள்.',
+  languageSet: 'நீங்கள் {lang} தேர்ந்தெடுத்தீர்கள்.',
+  askName: 'உங்கள் பெயர் என்ன?',
+  confirmName: 'நான் கேட்டது {name}. இது சரியா? ஆமாம் அல்லது இல்லை என்று சொல்லுங்கள்.',
+  askNameAgain: 'தயவுசெய்து உங்கள் பெயரை மீண்டும் மெதுவாகச் சொல்லுங்கள்.',
+  askSpellName: 'தயவுசெய்து உங்கள் பெயரின் ஸ்பெல்லிங்கைச் சொல்லுங்கள். ஒரு நேரத்தில் ஒரு எழுத்து சொல்லுங்கள்.',
+  askCandidate: 'உங்கள் ரோல் நம்பர் என்ன? ஒரு நேரத்தில் ஒரு எண் சொல்லுங்கள்.',
+  confirmCandidate: 'நான் கேட்டது {code}. இது சரியா? ஆமாம் அல்லது இல்லை என்று சொல்லுங்கள்.',
+  noNumber: 'எனக்கு எண் எதுவும் கேட்கவில்லை. தயவுசெய்து மீண்டும் சொல்லுங்கள்.',
+  thanks: 'நன்றி, {name}.',
+  guideOffer: 'ஆப்பை எப்படிப் பயன்படுத்துவது என்று ஒரு சிறிய வழிகாட்டல் வேண்டுமா? ஆமாம் அல்லது இல்லை என்று சொல்லுங்கள்.',
+  guideHow:
+    'இது இப்படி வேலை செய்யும். நான் ஒவ்வொரு கேள்வியையும் படிப்பேன். பிறகு நீங்கள் உங்கள் பதிலைச் சொல்லுங்கள். நீங்கள் பேசி முடித்ததும், உங்கள் வார்த்தைகளை நான் எழுதுவேன். பிறகு அவற்றை உங்களுக்குப் படித்துக் காட்டுவேன். உங்கள் வார்த்தைகளை நான் மாற்ற மாட்டேன்.',
+  guideCommands:
+    'ஆப்பைக் கட்டுப்படுத்த ஒரு கட்டளை சொல்லுங்கள். உதாரணமாக: அடுத்த கேள்வி, முந்தைய கேள்வி, கேள்வியைப் படி, பதிலைப் படி, அழி, எவ்வளவு நேரம் இருக்கு, அல்லது தேர்வை முடி. இங்கிலீஷ் கட்டளைகளும் வேலை செய்யும்.',
+  guideFix: 'நான் ஏதாவது தவறாக எழுதினால், அழி என்று சொல்லுங்கள். பிறகு மீண்டும் சொல்லுங்கள்.',
+  guideMaths: 'கணக்குக்கு, முதலில் மேத் என்று சொல்லுங்கள். கணக்கு முடிந்ததும் எண்ட் மேத் என்று சொல்லுங்கள். உதாரணமாக: மேத் x ஸ்கொயர்ட் பிளஸ் 2 எண்ட் மேத்.',
+  guidePracticeAnswer: 'பயிற்சி செய்வோம். ஏதாவது ஒரு சிறிய வாக்கியம் சொல்லுங்கள்.',
+  guidePracticeCommand: 'நல்லது. இப்போது ஒரு கட்டளை சொல்லுங்கள். உதாரணமாக, பதிலைப் படி என்று சொல்லுங்கள்.',
+  guideHeardCommand: 'நல்லது. நீங்கள் சொன்ன கட்டளை: {cmd}.',
+  guideDone: 'வழிகாட்டல் முடிந்தது.',
+  examIntro: 'தேர்வு: {title}. இதில் {n} கேள்விகள் உள்ளன. உங்களுக்கு {min} நிமிடங்கள் உள்ளன. தயாரானதும் தொடங்கு என்று சொல்லுங்கள்.',
+  sayStart: 'தயாரானதும் தொடங்கு என்று சொல்லுங்கள்.',
+  timerStarted: 'நேரம் தொடங்கிவிட்டது.',
+  questionIntro: '{total} கேள்விகளில் கேள்வி {n}.',
+  marks: '{marks} மதிப்பெண்கள்.',
+  speakAnswer: 'உங்கள் பதிலைச் சொல்லுங்கள்.',
+  mcqPrompt: 'நீங்கள் தேர்ந்தெடுக்கும் எழுத்தைச் சொல்லுங்கள். உதாரணமாக, ஆப்ஷன் ஏ என்று சொல்லுங்கள்.',
+  optionsAre: 'ஆப்ஷன்கள் இவை:',
+  tfPrompt: 'சரி அல்லது தவறு என்று சொல்லுங்கள்.',
+  wrote: 'நான் எழுதியது:',
+  chose: 'நீங்கள் ஆப்ஷன் {letter} தேர்ந்தெடுத்தீர்கள்: {option}.',
+  choseTF: 'நீங்கள் {value} என்று தேர்ந்தெடுத்தீர்கள்.',
+  trueWord: 'சரி',
+  falseWord: 'தவறு',
+  noSpeech: 'எனக்கு உங்கள் குரல் கேட்கவில்லை. தயவுசெய்து மீண்டும் பேசுங்கள்.',
+  notUnderstood: 'எனக்குப் புரியவில்லை. தயவுசெய்து மீண்டும் சொல்லுங்கள்.',
+  removed: 'நான் அழித்தது: {text}',
+  nothingToRemove: 'அழிக்க எதுவும் இல்லை.',
+  putBack: 'அதைத் திரும்பப் போட்டுவிட்டேன்.',
+  noAnswerYet: 'இந்தக் கேள்விக்கு இன்னும் பதில் இல்லை.',
+  yourAnswer: 'உங்கள் பதில்:',
+  lastQuestion: 'இது கடைசி கேள்வி. முடிந்ததும் தேர்வை முடி என்று சொல்லுங்கள்.',
+  firstQuestion: 'இது முதல் கேள்வி.',
+  noSuchQuestion: 'கேள்வி {n} இல்லை.',
+  timeLeft: '{min} நிமிடங்கள் உள்ளன.',
+  fiveMinutes: 'ஐந்து நிமிடங்கள் உள்ளன.',
+  timeUp: 'நேரம் முடிந்தது. உங்கள் பதில்கள் சேமிக்கப்பட்டன.',
+  confirmFinish: 'தேர்வை முடிக்க விரும்புகிறீர்களா? {total} கேள்விகளில் {answered} கேள்விகளுக்குப் பதில் உள்ளது. ஆமாம் அல்லது இல்லை என்று சொல்லுங்கள்.',
+  finished: 'தேர்வு முடிந்தது. உங்கள் பதில்கள் சேமிக்கப்பட்டன. நன்றி, வாழ்த்துகள்.',
+  continueExam: 'சரி. தொடர்வோம்.',
+  paused: 'இடைநிறுத்தப்பட்டது. தொடர, தொடரவும் என்று சொல்லுங்கள்.',
+  resumed: 'நான் மீண்டும் கேட்கிறேன்.',
+  help:
+    'நீங்கள் சொல்லலாம்: அடுத்த கேள்வி, முந்தைய கேள்வி, கேள்வி 3, கேள்வியைப் படி, பதிலைப் படி, அழி, திரும்பப் போடு, எவ்வளவு நேரம் இருக்கு, இடைநிறுத்து, அல்லது தேர்வை முடி. இங்கிலீஷ் கட்டளைகளும் வேலை செய்யும். நீங்கள் சொல்லும் மற்றவை எல்லாம் உங்கள் பதிலில் எழுதப்படும்.',
+  mathMode: 'கணித மோட். நீங்கள் சொல்வது எல்லாம் கணக்காக எழுதப்படும்.',
+  textMode: 'டெக்ஸ்ட் மோட்.',
+  sttFailed: 'குரலை அடையாளம் காண முடியவில்லை. தயவுசெய்து மீண்டும் முயற்சி செய்யுங்கள்.',
+  saySpeak: 'நான் கேட்கிறேன்.',
+  yesWord: 'ஆமாம்',
+  noWord: 'இல்லை',
+  commandsList: 'நீங்கள் இந்தக் கட்டளைகளைச் சொல்லலாம்:',
+  englishAlso: 'இங்கிலீஷ் கட்டளைகளும் வேலை செய்யும்.',
+};
+
+const TE: Record<MsgKey, string> = {
+  welcome: 'స్క్రైబ్‌లెస్‌కు స్వాగతం. మాట్లాడి పరీక్ష రాయడానికి నేను సహాయం చేస్తాను. మీకు కీబోర్డ్ అవసరం లేదు.',
+  loading: 'దయచేసి కొంచెం ఆగండి. నేను వాయిస్‌ను లోడ్ చేస్తున్నాను. మొదటిసారి దీనికి ఒకటి లేదా రెండు నిమిషాలు పడుతుంది.',
+  loadingProgress: 'ఇంకా లోడ్ అవుతోంది. {pct} శాతం.',
+  ready: 'వాయిస్ సిద్ధంగా ఉంది.',
+  askLanguage: 'మీరు ఏ భాష వాడాలనుకుంటున్నారు? ఇంగ్లీష్, హిందీ, కన్నడ, తమిళం, లేదా తెలుగు అని చెప్పండి.',
+  languageSet: 'మీరు {lang} ఎంచుకున్నారు.',
+  askName: 'మీ పేరు ఏమిటి?',
+  confirmName: 'నాకు {name} అని వినిపించింది. ఇది సరైనదేనా? అవును లేదా కాదు అని చెప్పండి.',
+  askNameAgain: 'దయచేసి మీ పేరును మళ్ళీ నెమ్మదిగా చెప్పండి.',
+  askSpellName: 'దయచేసి మీ పేరు స్పెల్లింగ్ చెప్పండి. ఒకసారికి ఒక అక్షరం చెప్పండి.',
+  askCandidate: 'మీ రోల్ నంబర్ ఏమిటి? ఒకసారికి ఒక అంకె చెప్పండి.',
+  confirmCandidate: 'నాకు {code} అని వినిపించింది. ఇది సరైనదేనా? అవును లేదా కాదు అని చెప్పండి.',
+  noNumber: 'నాకు ఏ నంబర్ వినిపించలేదు. దయచేసి మళ్ళీ చెప్పండి.',
+  thanks: 'ధన్యవాదాలు, {name}.',
+  guideOffer: 'యాప్ ఎలా వాడాలో చిన్న గైడ్ కావాలా? అవును లేదా కాదు అని చెప్పండి.',
+  guideHow:
+    'ఇది ఇలా పనిచేస్తుంది. నేను ప్రతి ప్రశ్నను చదివి వినిపిస్తాను. తర్వాత మీరు మీ జవాబు చెప్పండి. మీరు మాట్లాడటం ఆపినప్పుడు, నేను మీ మాటలు రాస్తాను. తర్వాత వాటిని మీకు చదివి వినిపిస్తాను. నేను మీ మాటలు మార్చను.',
+  guideCommands:
+    'యాప్‌ను నడపడానికి ఒక కమాండ్ చెప్పండి. ఉదాహరణకు: తదుపరి ప్రశ్న, మునుపటి ప్రశ్న, ప్రశ్న చదువు, జవాబు చదువు, తొలగించు, ఎంత సమయం ఉంది, లేదా పరీక్ష ముగించు. ఇంగ్లీష్ కమాండ్‌లు కూడా పనిచేస్తాయి.',
+  guideFix: 'నేను ఏదైనా తప్పుగా రాస్తే, తొలగించు అని చెప్పండి. తర్వాత మళ్ళీ చెప్పండి.',
+  guideMaths: 'లెక్కల కోసం, ముందు మ్యాథ్ అని చెప్పండి. లెక్క తర్వాత ఎండ్ మ్యాథ్ అని చెప్పండి. ఉదాహరణకు: మ్యాథ్ x స్క్వేర్డ్ ప్లస్ 2 ఎండ్ మ్యాథ్.',
+  guidePracticeAnswer: 'ప్రాక్టీస్ చేద్దాం. ఏదైనా ఒక చిన్న వాక్యం చెప్పండి.',
+  guidePracticeCommand: 'బాగుంది. ఇప్పుడు ఒక కమాండ్ చెప్పండి. ఉదాహరణకు, జవాబు చదువు అని చెప్పండి.',
+  guideHeardCommand: 'బాగుంది. మీరు చెప్పిన కమాండ్: {cmd}.',
+  guideDone: 'గైడ్ పూర్తయింది.',
+  examIntro: 'పరీక్ష: {title}. ఇందులో {n} ప్రశ్నలు ఉన్నాయి. మీకు {min} నిమిషాలు ఉన్నాయి. మీరు సిద్ధమైనప్పుడు ప్రారంభించు అని చెప్పండి.',
+  sayStart: 'మీరు సిద్ధమైనప్పుడు ప్రారంభించు అని చెప్పండి.',
+  timerStarted: 'సమయం మొదలైంది.',
+  questionIntro: '{total} లో ప్రశ్న {n}.',
+  marks: '{marks} మార్కులు.',
+  speakAnswer: 'మీ జవాబు చెప్పండి.',
+  mcqPrompt: 'మీరు ఎంచుకునే అక్షరం చెప్పండి. ఉదాహరణకు, ఆప్షన్ ఎ అని చెప్పండి.',
+  optionsAre: 'ఆప్షన్లు ఇవి:',
+  tfPrompt: 'ఒప్పు లేదా తప్పు అని చెప్పండి.',
+  wrote: 'నేను రాసింది:',
+  chose: 'మీరు ఆప్షన్ {letter} ఎంచుకున్నారు: {option}.',
+  choseTF: 'మీరు {value} అని ఎంచుకున్నారు.',
+  trueWord: 'ఒప్పు',
+  falseWord: 'తప్పు',
+  noSpeech: 'నాకు మీ మాట వినిపించలేదు. దయచేసి మళ్ళీ మాట్లాడండి.',
+  notUnderstood: 'నాకు అర్థం కాలేదు. దయచేసి మళ్ళీ చెప్పండి.',
+  removed: 'నేను తొలగించింది: {text}',
+  nothingToRemove: 'తొలగించడానికి ఏమీ లేదు.',
+  putBack: 'దాన్ని తిరిగి పెట్టాను.',
+  noAnswerYet: 'ఈ ప్రశ్నకు ఇంకా జవాబు లేదు.',
+  yourAnswer: 'మీ జవాబు:',
+  lastQuestion: 'ఇది చివరి ప్రశ్న. పూర్తయ్యాక పరీక్ష ముగించు అని చెప్పండి.',
+  firstQuestion: 'ఇది మొదటి ప్రశ్న.',
+  noSuchQuestion: 'ప్రశ్న {n} లేదు.',
+  timeLeft: '{min} నిమిషాలు మిగిలి ఉన్నాయి.',
+  fiveMinutes: 'ఐదు నిమిషాలు మిగిలి ఉన్నాయి.',
+  timeUp: 'సమయం అయిపోయింది. మీ జవాబులు సేవ్ అయ్యాయి.',
+  confirmFinish: 'మీరు పరీక్ష ముగించాలనుకుంటున్నారా? {total} ప్రశ్నల్లో {answered} ప్రశ్నలకు జవాబులు ఉన్నాయి. అవును లేదా కాదు అని చెప్పండి.',
+  finished: 'పరీక్ష ముగిసింది. మీ జవాబులు సేవ్ అయ్యాయి. ధన్యవాదాలు, శుభాకాంక్షలు.',
+  continueExam: 'సరే. కొనసాగిద్దాం.',
+  paused: 'ఆపాము. కొనసాగడానికి కొనసాగించు అని చెప్పండి.',
+  resumed: 'నేను మళ్ళీ వింటున్నాను.',
+  help:
+    'మీరు ఇలా చెప్పవచ్చు: తదుపరి ప్రశ్న, మునుపటి ప్రశ్న, ప్రశ్న 3, ప్రశ్న చదువు, జవాబు చదువు, తొలగించు, తిరిగి పెట్టు, ఎంత సమయం ఉంది, విరామం, లేదా పరీక్ష ముగించు. ఇంగ్లీష్ కమాండ్‌లు కూడా పనిచేస్తాయి. మీరు చెప్పే మిగతావన్నీ మీ జవాబులో రాయబడతాయి.',
+  mathMode: 'గణిత మోడ్. మీరు చెప్పేదంతా లెక్కగా రాయబడుతుంది.',
+  textMode: 'టెక్స్ట్ మోడ్.',
+  sttFailed: 'మాటను గుర్తించడం కుదరలేదు. దయచేసి మళ్ళీ ప్రయత్నించండి.',
+  saySpeak: 'నేను వింటున్నాను.',
+  yesWord: 'అవును',
+  noWord: 'కాదు',
+  commandsList: 'మీరు ఈ కమాండ్‌లు చెప్పవచ్చు:',
+  englishAlso: 'ఇంగ్లీష్ కమాండ్‌లు కూడా పనిచేస్తాయి.',
+};
+
+/** All message tables. Exported for tests. */
+export const MESSAGES: Record<Lang, Partial<Record<MsgKey, string>>> = { en: EN, hi: HI, kn: KN, ta: TA, te: TE };
+
+/** The message in that language, with {var} parts filled in. Falls back to English. */
+export function t(lang: Lang, key: MsgKey, vars?: Record<string, string | number>): string {
+  const text = MESSAGES[lang]?.[key] ?? EN[key] ?? key;
+  if (!vars) return text;
+  return text.replace(/\{(\w+)\}/g, (m, k: string) => (k in vars ? String(vars[k]) : m));
+}
+
+// Names of each language as students say them, and as Whisper writes them.
+const LANG_WORDS: [Lang, string[]][] = [
+  ['kn', ['kannada', 'kannad', 'kanada', 'canada', 'kannda', 'kanad', 'kannadam', 'ಕನ್ನಡ', 'कन्नड', 'கன்னட', 'కన్నడ']],
+  ['ta', ['tamil', 'thamizh', 'tamizh', 'thamil', 'tamel', 'tamul', 'tameel', 'தமிழ', 'तमिल', 'ತಮಿಳು', 'ತಮಿಳ', 'తమిళ']],
+  ['te', ['telugu', 'telegu', 'telgu', 'thelugu', 'telagu', 'telungu', 'teluga', 'తెలుగు', 'तेलुगु', 'तेलगु', 'ತೆಲುಗು', 'தெலுங்கு']],
+  ['hi', ['hindi', 'hindee', 'hindhi', 'hendi', 'हिंदी', 'हिन्दी', 'ಹಿಂದಿ', 'இந்தி', 'ஹிந்தி', 'హిందీ', 'హింది']],
+  ['en', ['english', 'inglish', 'englis', 'angrezi', 'angreji', 'angrezee', 'अंग्रेजी', 'इंग्लिश', 'ಇಂಗ್ಲಿಷ್', 'ಇಂಗ್ಲೀಷ್', 'ಆಂಗ್ಲ', 'ஆங்கில', 'இங்கிலீஷ்', 'ఇంగ్లీష్', 'ఇంగ్లిష్', 'ఆంగ్ల']],
+];
+const LANG_KEYS: [Lang, string][] = LANG_WORDS.flatMap(([l, ws]) => ws.map((w) => [l, speechWords(w)[0]] as [Lang, string]));
+
+/** Find a language name in a spoken reply ("Hindi", "हिंदी में", "Kannada please", "Canada"). Null when none. */
+export function matchLanguage(raw: string): Lang | null {
+  for (const w of speechWords(raw)) {
+    // Tamil "இந்தியா" (India) is not "இந்தி" (Hindi). "இந்தியில்" (in Hindi) is.
+    if (w.startsWith('இந்திய') && !w.startsWith('இந்தியில')) continue;
+    for (const [l, k] of LANG_KEYS) {
+      if (w === k) return l;
+      // Allow case endings: "ಕನ್ನಡದಲ್ಲಿ", "தமிழில்", "తెలుగులో", "hindimein".
+      if (w.startsWith(k) && (k.length >= 5 || isIndicWord(k))) return l;
+    }
+  }
+  return null;
+}
+
+export type Script = 'latin' | 'devanagari' | 'kannada' | 'tamil' | 'telugu' | 'other';
+
+/** The script of most letters in the text. 'other' when there are no letters or most are in another script. */
+export function scriptOf(text: string): Script {
+  const counts: Record<Script, number> = { latin: 0, devanagari: 0, kannada: 0, tamil: 0, telugu: 0, other: 0 };
+  for (const ch of text) {
+    if (!/\p{L}/u.test(ch)) continue;
+    const c = ch.codePointAt(0) ?? 0;
+    if ((c >= 0x41 && c <= 0x5a) || (c >= 0x61 && c <= 0x7a) || (c >= 0xc0 && c <= 0x24f)) counts.latin++;
+    else if (c >= 0x900 && c <= 0x97f) counts.devanagari++;
+    else if (c >= 0xc80 && c <= 0xcff) counts.kannada++;
+    else if (c >= 0xb80 && c <= 0xbff) counts.tamil++;
+    else if (c >= 0xc00 && c <= 0xc7f) counts.telugu++;
+    else counts.other++;
+  }
+  let best: Script = 'other';
+  let max = 0;
+  for (const s of Object.keys(counts) as Script[]) {
+    if (counts[s] > max) {
+      max = counts[s];
+      best = s;
+    }
+  }
+  return best;
+}

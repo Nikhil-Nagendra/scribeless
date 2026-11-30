@@ -12,6 +12,78 @@ export interface Recording {
   peak: number;
 }
 
+export interface ListenOptions {
+  /** End the take after this much silence (ms). Students pause to think, so answers use a long value. */
+  silenceMs?: number;
+  /** Give up when no speech starts in this time (ms). 0 = wait forever. */
+  noSpeechMs?: number;
+  /** Cut a long take at a short pause after this many seconds, so each part fits one Whisper window. */
+  softMaxSeconds?: number;
+  hardMaxSeconds?: number;
+  signal?: AbortSignal;
+  onSpeechStart?: () => void;
+  /** A short sound was not speech; still listening. */
+  onNoise?: () => void;
+}
+
+/** Simple energy voice detector with an adaptive noise floor. Pure, so tests can drive it. */
+export class Vad {
+  floor = 0.004;
+  speaking = false;
+  private above = 0;
+  private below = 0;
+  voicedFrames = 0;
+  private warm = 0;
+  private frameMs: number;
+  private silenceMs: number;
+  constructor(frameMs: number, silenceMs: number, floor?: number) {
+    this.frameMs = frameMs;
+    this.silenceMs = silenceMs;
+    // A floor from the last take means the room is already measured.
+    if (floor !== undefined) {
+      this.floor = floor;
+      this.warm = Infinity;
+    }
+  }
+  /** Feed one frame RMS. Returns 'start', 'end' or null. */
+  push(rms: number): 'start' | 'end' | null {
+    // Measure the room for the first 300 ms before deciding anything.
+    if (this.warm * this.frameMs < 300) {
+      this.floor = this.warm === 0 ? Math.min(rms, 0.05) : (this.floor * this.warm + Math.min(rms, 0.05)) / (this.warm + 1);
+      this.warm++;
+      return null;
+    }
+    const on = Math.max(0.012, this.floor * 3.5);
+    const off = Math.max(0.008, this.floor * 2.2);
+    if (!this.speaking) {
+      // Learn the room noise only while nobody speaks.
+      this.floor = this.floor * 0.97 + Math.min(rms, 0.05) * 0.03;
+      this.above = rms > on ? this.above + 1 : 0;
+      if (this.above * this.frameMs >= 60) {
+        this.speaking = true;
+        this.below = 0;
+        this.voicedFrames = this.above;
+        return 'start';
+      }
+      return null;
+    }
+    if (rms > off) {
+      this.below = 0;
+      this.voicedFrames++;
+    } else this.below++;
+    if (this.below * this.frameMs >= this.silenceMs) {
+      this.speaking = false;
+      this.above = 0;
+      return 'end';
+    }
+    return null;
+  }
+  /** Silence so far in the current take (ms). */
+  get silentForMs() {
+    return this.below * this.frameMs;
+  }
+}
+
 export class Recorder {
   private ctx: AudioContext | null = null;
   private stream: MediaStream | null = null;
@@ -20,6 +92,8 @@ export class Recorder {
   private chunks: Float32Array[] = [];
   private length = 0;
   private active = false;
+  private frameHook: ((buf: Float32Array) => void) | null = null;
+  private floor: number | undefined;
   onLevel: ((rms: number) => void) | null = null;
 
   get recording() {
@@ -37,8 +111,9 @@ export class Recorder {
     this.source = this.ctx.createMediaStreamSource(this.stream);
     this.node = new AudioWorkletNode(this.ctx, 'recorder-processor');
     this.node.port.onmessage = (e: MessageEvent<Float32Array>) => {
-      if (!this.active) return;
       const buf = e.data;
+      this.frameHook?.(buf);
+      if (!this.active) return;
       if (this.length + buf.length > MAX_SECONDS * (this.ctx?.sampleRate ?? 48000)) return;
       this.chunks.push(buf);
       this.length += buf.length;
@@ -83,6 +158,101 @@ export class Recorder {
       speechSeconds,
       peak,
     };
+  }
+
+  /**
+   * Watch the microphone while the app speaks. Call onLoud when the student talks over the voice
+   * (loud for minMs). Echo cancellation removes most of our own voice; the threshold is high for the rest.
+   */
+  watch(o: { signal: AbortSignal; onLoud: () => void; minMs?: number }) {
+    if (!this.ctx || this.frameHook || this.active) return;
+    const frameMs = (1024 / this.ctx.sampleRate) * 1000;
+    const floor = this.floor ?? 0.004;
+    const on = Math.max(0.05, floor * 8);
+    let loud = 0;
+    const hook = (buf: Float32Array) => {
+      let s = 0;
+      for (let i = 0; i < buf.length; i++) s += buf[i] * buf[i];
+      const rms = Math.sqrt(s / buf.length);
+      loud = rms > on ? loud + 1 : Math.max(0, loud - 1);
+      if (loud * frameMs >= (o.minMs ?? 300)) {
+        stop();
+        o.onLoud();
+      }
+    };
+    const stop = () => {
+      if (this.frameHook === hook) this.frameHook = null;
+    };
+    this.frameHook = hook;
+    o.signal.addEventListener('abort', stop, { once: true });
+  }
+
+  get listening() {
+    return this.frameHook !== null;
+  }
+
+  /**
+   * Hands-free take. Wait for speech, record it, and stop after a pause.
+   * Returns null when no speech came, or when the signal aborts.
+   */
+  async listen(o: ListenOptions = {}): Promise<Recording | null> {
+    await this.init();
+    if (this.ctx?.state === 'suspended') await this.ctx.resume();
+    if (this.active || this.frameHook) throw new Error('The microphone is busy');
+    const rate = this.ctx!.sampleRate;
+    const frameMs = (1024 / rate) * 1000;
+    const vad = new Vad(frameMs, o.silenceMs ?? 1800, this.floor);
+    const pre: Float32Array[] = [];
+    const PRE = Math.ceil(400 / frameMs);
+    const take: Float32Array[] = [];
+    const startedAt = performance.now();
+    return new Promise<Recording | null>((resolve) => {
+      let done = false;
+      const finish = async (keep: boolean) => {
+        if (done) return;
+        done = true;
+        if (Number.isFinite(vad.floor)) this.floor = Math.max(0.002, Math.min(0.05, vad.floor));
+        this.frameHook = null;
+        o.signal?.removeEventListener('abort', onAbort);
+        if (!keep) return resolve(null);
+        this.chunks = take;
+        this.length = take.reduce((n, c) => n + c.length, 0);
+        resolve(await this.stop());
+      };
+      const onAbort = () => void finish(false);
+      o.signal?.addEventListener('abort', onAbort);
+      if (o.signal?.aborted) return void finish(false);
+      this.frameHook = (buf) => {
+        let s = 0;
+        for (let i = 0; i < buf.length; i++) s += buf[i] * buf[i];
+        const rms = Math.sqrt(s / buf.length);
+        this.onLevel?.(rms);
+        const ev = vad.push(rms);
+        if (!vad.speaking && ev !== 'end') {
+          pre.push(buf);
+          if (pre.length > PRE) pre.shift();
+          if (o.noSpeechMs && performance.now() - startedAt > o.noSpeechMs) void finish(false);
+          return;
+        }
+        if (ev === 'start') {
+          take.push(...pre);
+          pre.length = 0;
+          o.onSpeechStart?.();
+        }
+        take.push(buf);
+        const secs = (take.length * 1024) / rate;
+        const cut = secs >= (o.hardMaxSeconds ?? 29) || (secs >= (o.softMaxSeconds ?? 24) && vad.silentForMs >= 300);
+        if (ev === 'end' || cut) {
+          // A very short noise (a cough, a click) is not speech. Keep listening.
+          if (vad.voicedFrames * frameMs < 200 && !cut) {
+            take.length = 0;
+            o.onNoise?.();
+            return;
+          }
+          void finish(true);
+        }
+      };
+    });
   }
 
   /** Stop the microphone fully. */
