@@ -8,7 +8,7 @@ Scribeless is a web app. A blind or low-vision student — or any student who ca
 - The app **never rewrites, corrects or improves** the student's words. It is a scribe, not an assistant.
 
 **Live demo:** https://nikhil-nagendra.github.io/scribeless/
-**Pitch deck:** [docs/pitch-deck.pdf](docs/pitch-deck.pdf) (13 pages, clickable contents and links; source: [docs/pitch-deck.html](docs/pitch-deck.html))
+**Pitch deck:** [docs/pitch-deck.pdf](docs/pitch-deck.pdf) (12 pages contents and links; source: [docs/pitch-deck.html](docs/pitch-deck.html))
 
 ## Start the app
 
