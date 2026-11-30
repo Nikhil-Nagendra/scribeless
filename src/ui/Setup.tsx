@@ -60,6 +60,8 @@ function Slider(p: { label: string; value: number; show: string; spoken: string;
 
 export function Setup({ settings, onSettings, onStart, announce }: Props) {
   const [name, setName] = useState('');
+  // On wide screens the voice settings show next to the main steps, so open them at the start.
+  const [advOpen, setAdvOpen] = useState(() => typeof matchMedia === 'function' && matchMedia('(min-width: 1100px)').matches);
   const [candidate, setCandidate] = useState('');
   const [exam, setExam] = useState<Exam>(SAMPLE_EXAMS.find((e) => e.id === 'quick-demo') ?? SAMPLE_EXAMS[0]);
   const [examError, setExamError] = useState('');
@@ -147,6 +149,8 @@ export function Setup({ settings, onSettings, onStart, announce }: Props) {
         </p>
       </header>
 
+      <div className="setup-cols">
+      <div className="col-main">
       <section aria-labelledby="go" className="card start">
         <h2 id="go">Start</h2>
         <p className="summary">
@@ -248,8 +252,14 @@ export function Setup({ settings, onSettings, onStart, announce }: Props) {
           </label>
         </div>
       </section>
+      </div>
 
-      <details className="setup-adv card">
+      <div className="col-side">
+      <details
+        className="setup-adv card"
+        open={advOpen}
+        onToggle={(e) => setAdvOpen((e.currentTarget as HTMLDetailsElement).open)}
+      >
         <summary>
           <h2>
             <span className="num" aria-hidden="true">4</span>
@@ -389,6 +399,8 @@ export function Setup({ settings, onSettings, onStart, announce }: Props) {
           </details>
         </div>
       </details>
+      </div>
+      </div>
     </main>
   );
 }

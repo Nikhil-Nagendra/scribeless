@@ -114,7 +114,7 @@ body {
   overflow-x: hidden;
 }
 #main {
-  max-width: 52rem;
+  max-width: 96rem;
   margin: 0 auto;
   padding: var(--s5) var(--s4) var(--s4);
 }
@@ -1251,7 +1251,7 @@ kbd {
   color: inherit;
 }
 .talk {
-  max-width: 46rem;
+  max-width: 64rem;
   margin: 0 auto var(--s4);
 }
 .talk .chips {
@@ -1348,4 +1348,67 @@ kbd {
   .bspin i {
     opacity: 0.85;
   }
+}
+
+/* ============================================================
+   Wide screens: use the width, scroll less
+   ============================================================ */
+.setup-cols {
+  display: grid;
+  gap: 0 var(--s5);
+  align-items: start;
+}
+.setup-cols > div > :first-child {
+  margin-top: 0;
+}
+@media (min-width: 1100px) {
+  .setup-cols {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+  /* Voice settings stay in view while the helper scrolls the main steps. */
+  .col-side {
+    position: sticky;
+    top: var(--s4);
+    max-height: calc(100vh - 2 * var(--s4));
+    overflow-y: auto;
+    border-radius: var(--r-xl, 18px);
+  }
+}
+@media (min-width: 1500px) {
+  .setup-cols {
+    grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+  }
+}
+.rulegrid {
+  list-style: none;
+  padding: 0;
+  margin: var(--s3) 0 var(--s4);
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 13rem), 1fr));
+  gap: var(--s2);
+}
+.rulegrid li {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--s2) var(--s3);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--card);
+  font-size: var(--t-sm);
+  min-width: 0;
+}
+.rulegrid .say {
+  font-weight: 650;
+}
+.rulegrid code {
+  color: var(--accent);
+  overflow-wrap: anywhere;
+}
+.rulegrid .ex {
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.rulegrid.cmds {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 18rem), 1fr));
 }
