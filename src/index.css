@@ -253,7 +253,7 @@ a {
   font-size: var(--t-md);
   color: var(--muted);
   margin: 0;
-  max-width: 44rem;
+  max-width: none;
 }
 .resume {
   background: var(--warn-bg);

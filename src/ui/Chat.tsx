@@ -6,7 +6,7 @@ export type TurnState = 'idle' | 'listening' | 'hearing' | 'writing' | 'speaking
 const LABEL: Record<TurnState, string> = {
   idle: 'Ready',
   speaking: 'Speaking…',
-  listening: 'Listening — speak now',
+  listening: 'Listening. Speak now',
   hearing: 'Hearing you…',
   writing: 'Writing…',
   'manual-answer': 'Recording answer (Space)',

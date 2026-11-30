@@ -142,7 +142,7 @@ export function Setup({ settings, onSettings, onStart, announce }: Props) {
           </span>
         </div>
         <p className="lead">
-          An exam scribe you talk to. The app reads each question aloud. The student answers by speaking — in English, Hindi, Kannada, Tamil or
+          An exam scribe you talk to. The app reads each question aloud. The student answers by speaking in English, Hindi, Kannada, Tamil or
           Telugu. The app writes the exact words, reads them back, and turns spoken maths into LaTeX by fixed rules. No keyboard needed.
         </p>
       </header>
@@ -160,7 +160,7 @@ export function Setup({ settings, onSettings, onStart, announce }: Props) {
           </span>
         </p>
         <button className="primary big" autoFocus onClick={start} disabled={state === 'loading'}>
-          {state === 'loading' ? 'Starting…' : 'Start (Enter) — then just talk'}
+          {state === 'loading' ? 'Starting…' : 'Start (Enter), then just talk'}
         </button>
         {prog?.total && pct(prog) < 100 && (
           <LoadCard
@@ -190,7 +190,7 @@ export function Setup({ settings, onSettings, onStart, announce }: Props) {
               {!SAMPLE_EXAMS.includes(exam) && <option value="">{exam.title} (from file)</option>}
               {SAMPLE_EXAMS.map((e) => (
                 <option key={e.id} value={e.id}>
-                  {e.title} — {e.questions.length} questions
+                  {e.title} · {e.questions.length} questions
                 </option>
               ))}
             </select>
@@ -220,7 +220,7 @@ export function Setup({ settings, onSettings, onStart, announce }: Props) {
           <select value={settings.lang} onChange={(e) => set('lang', e.target.value as Lang)} aria-describedby="lang-h">
             {LANGS.map((l) => (
               <option key={l.code} value={l.code}>
-                {l.native} — {l.name}
+                {l.native === l.name ? l.name : `${l.native} (${l.name})`}
               </option>
             ))}
           </select>
@@ -273,7 +273,7 @@ export function Setup({ settings, onSettings, onStart, announce }: Props) {
             <select value={model} onChange={(e) => set('sttModels', { ...settings.sttModels, [settings.lang]: e.target.value })} aria-describedby="stt-h">
               {models.map((m) => (
                 <option key={m.id} value={m.id} disabled={m.gpuOnly && !(gpu && settings.preferGpu)}>
-                  {m.label} — {m.size}
+                  {m.label} · {m.size}
                   {m.gpuOnly && !gpu ? ' (needs a graphics card)' : ''}
                 </option>
               ))}

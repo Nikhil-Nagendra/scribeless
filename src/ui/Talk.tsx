@@ -249,9 +249,9 @@ export function Talk({ exam, settings, onSettings, student, onDone }: Props) {
       )}
       <dl className="who-card">
         <dt>Name</dt>
-        <dd>{who.name || '—'}</dd>
+        <dd>{who.name || 'Not yet'}</dd>
         <dt>Roll number</dt>
-        <dd>{who.candidate || '—'}</dd>
+        <dd>{who.candidate || 'Not yet'}</dd>
       </dl>
       <Chat lines={lines} />
       <details className="helper">
