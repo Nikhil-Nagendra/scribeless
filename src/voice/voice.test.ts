@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { splitScripts } from './engine';
+import { pickVoice, splitScripts } from './engine';
 import { Vad } from './recorder';
 import { cleanTranscript } from './converse';
 import { defaultSttModel, modelsFor, STT_MODELS } from './types';
@@ -121,5 +121,38 @@ describe('splitAtPauses', () => {
 
   it('uses short pieces for Indian languages', () => {
     expect(windowSeconds(false)).toBeLessThan(windowSeconds(true));
+  });
+});
+
+describe('pickVoice', () => {
+  const mac = [
+    { name: 'Rishi', lang: 'en-IN' },
+    { name: 'Aman', lang: 'en-IN' },
+    { name: 'Tara', lang: 'en-IN' },
+    { name: 'Daniel', lang: 'en-GB' },
+    { name: 'Samantha', lang: 'en-US' },
+    { name: 'Lekha', lang: 'hi-IN' },
+    { name: 'Geeta', lang: 'te-IN' },
+  ];
+  it('picks the female Indian English voice, not the male one', () => {
+    expect(pickVoice(mac, 'en')?.name).toBe('Tara');
+  });
+  it('prefers a female voice in another English accent over a male Indian one', () => {
+    expect(pickVoice([{ name: 'Rishi', lang: 'en-IN' }, { name: 'Samantha', lang: 'en-US' }], 'en')?.name).toBe('Samantha');
+  });
+  it('picks female voices on Windows and Chrome', () => {
+    const win = [
+      { name: 'Microsoft Ravi - English (India)', lang: 'en-IN' },
+      { name: 'Microsoft Heera - English (India)', lang: 'en-IN' },
+      { name: 'Microsoft Hemant - Hindi (India)', lang: 'hi-IN' },
+      { name: 'Microsoft Kalpana - Hindi (India)', lang: 'hi-IN' },
+      { name: 'Google UK English Male', lang: 'en-GB' },
+    ];
+    expect(pickVoice(win, 'en')?.name).toContain('Heera');
+    expect(pickVoice(win, 'hi')?.name).toContain('Kalpana');
+  });
+  it('uses a male voice only when no other voice exists for the language', () => {
+    expect(pickVoice([{ name: 'Rishi', lang: 'en-IN' }], 'en')?.name).toBe('Rishi');
+    expect(pickVoice([{ name: 'Rishi', lang: 'en-IN' }], 'ta')).toBeUndefined();
   });
 });

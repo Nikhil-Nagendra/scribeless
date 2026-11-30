@@ -109,6 +109,34 @@ const BCP: Record<Lang, string> = { en: 'en-IN', hi: 'hi-IN', kn: 'kn-IN', ta: '
  * Indian languages: MMS-TTS (open-source, in the browser), the system voice, or Sarvam (cloud, opt-in).
  * Mixed text is split by script, so English words and digits in a Hindi sentence are still spoken.
  */
+// The browser gives no gender for its voices, so use known names. The app always speaks with a female voice,
+// so the student hears one voice from start to end (the default Kokoro voice is female too).
+const FEMALE = /female|tara|veena|isha|lekha|soumya|vani|geeta|heera|neerja|kalpana|swara|sapna|pallavi|shruti|samantha|karen|moira|tessa|fiona|victoria|serena|zira|aria|jenny|google (हिन्दी|हिंदी)|google uk english female|google us english/i;
+const MALE = /\bmale\b|aman|rishi|ravi|hemant|prabhat|madhur|gagan|valluvar|mohan|daniel|alex|fred|tom|aaron|arthur|oliver|david|mark|guy|ryan/i;
+
+/** Pick a female voice for the language. A female voice for another English accent wins over a male Indian one. */
+export function pickVoice<V extends { name: string; lang: string; localService?: boolean }>(voices: V[], lang: Lang): V | undefined {
+  const code = BCP[lang];
+  const score = (v: V) => {
+    const l = v.lang.replace('_', '-');
+    let n = l === code ? 4 : l.startsWith(lang) ? 2 : 0;
+    if (n === 0) return null;
+    if (FEMALE.test(v.name) && !/\bmale\b/i.test(v.name.replace(/female/i, ''))) n += 10;
+    else if (MALE.test(v.name)) n -= 10;
+    return n;
+  };
+  let best: V | undefined;
+  let bestScore = -Infinity;
+  for (const v of voices) {
+    const sc = score(v);
+    if (sc !== null && sc > bestScore) {
+      best = v;
+      bestScore = sc;
+    }
+  }
+  return best;
+}
+
 export class Speaker {
   private worker: Worker | null = null;
   private mms: Worker | null = null;
@@ -391,8 +419,7 @@ export class Speaker {
     const u = new SpeechSynthesisUtterance(text);
     u.rate = this.rate;
     u.lang = BCP[lang];
-    const voices = window.speechSynthesis.getVoices();
-    const v = voices.find((x) => x.lang.replace('_', '-') === BCP[lang]) ?? voices.find((x) => x.lang.startsWith(lang));
+    const v = pickVoice(window.speechSynthesis.getVoices(), lang);
     if (v) u.voice = v;
     // Watchdog: some browsers never fire "end" (for example before the first user click).
     // The conversation must never hang on the voice.
