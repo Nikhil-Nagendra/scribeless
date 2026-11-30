@@ -3,323 +3,503 @@
 <head>
 <meta charset="utf-8">
 <title>Scribeless Pitch Deck</title>
+<meta name="description" content="Scribeless: a voice scribe for exams. Team lion-chan.">
 <style>
   @page { size: 1280px 720px; margin: 0; }
   :root {
-    --ink: #111418;
-    --muted: #3d4651;
-    --bg: #ffffff;
-    --accent: #0b4fd6;
-    --accent-soft: #e8efff;
-    --rule: #c9d1db;
-    --dark: #0d1b2a;
+    --bg: #f2f0ea;
+    --surface: #ffffff;
+    --surface-2: #f6f6f4;
+    --fg: #111318;
+    --muted: #4f5561;
+    --line: #e1e2e6;
+    --line-strong: #8c929c;
+    --accent: #1a56db;
+    --accent-ink: #1647b8;
+    --accent-soft: rgba(26, 86, 219, 0.09);
+    --sh: 0 1px 2px rgba(16,24,40,.04), 0 4px 10px rgba(16,24,40,.05), 0 16px 32px -16px rgba(16,24,40,.14);
+    --braille: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='270' height='126'%3E%3Cdefs%3E%3CradialGradient id='g' cx='.35' cy='.3' r='.75'%3E%3Cstop offset='0' stop-color='%23ffffff'/%3E%3Cstop offset='1' stop-color='%23e4e1d9'/%3E%3C/radialGradient%3E%3Cg id='d'%3E%3Ccircle cx='.7' cy='.9' r='2.9' fill='%235a4a2a' fill-opacity='.16'/%3E%3Ccircle r='2.4' fill='url(%23g)'/%3E%3C/g%3E%3C/defs%3E%3Ccircle cx='8' cy='9' r='.9' fill='%235a4a2a' fill-opacity='.05'/%3E%3Cuse href='%23d' x='8' y='18'/%3E%3Cuse href='%23d' x='8' y='27'/%3E%3Cuse href='%23d' x='17' y='9'/%3E%3Ccircle cx='17' cy='18' r='.9' fill='%235a4a2a' fill-opacity='.05'/%3E%3Ccircle cx='17' cy='27' r='.9' fill='%235a4a2a' fill-opacity='.05'/%3E%3Cuse href='%23d' x='35' y='9'/%3E%3Ccircle cx='35' cy='18' r='.9' fill='%235a4a2a' fill-opacity='.05'/%3E%3Ccircle cx='35' cy='27' r='.9' fill='%235a4a2a' fill-opacity='.05'/%3E%3Cuse href='%23d' x='44' y='9'/%3E%3Ccircle cx='44' cy='18' r='.9' fill='%235a4a2a' fill-opacity='.05'/%3E%3Ccircle cx='44' cy='27' r='.9' fill='%235a4a2a' fill-opacity='.05'/%3E%3Cuse href='%23d' x='62' y='9'/%3E%3Cuse href='%23d' x='62' y='18'/%3E%3Cuse href='%23d' x='62' y='27'/%3E%3Ccircle cx='71' cy='9' r='.9' fill='%235a4a2a' fill-opacity='.05'/%3E%3Cuse href='%23d' x='71' y='18'/%3E%3Ccircle cx='71' cy='27' r='.9' fill='%235a4a2a' fill-opacity='.05'/%3E%3Ccircle cx='89' cy='9' r='.9' fill='%235a4a2a' fill-opacity='.05'/%3E%3Cuse href='%23d' x='89' y='18'/%3E%3Ccircle cx='89' cy='27' r='.9' fill='%235a4a2a' fill-opacity='.05'/%3E%3Cuse href='%23d' x='98' y='9'/%3E%3Ccircle cx='98' cy='18' r='.9' fill='%235a4a2a' fill-opacity='.05'/%3E%3Ccircle cx='98' cy='27' r='.9' fill='%235a4a2a' fill-opacity='.05'/%3E%3Cuse href='%23d' x='116' y='9'/%3E%3Cuse href='%23d' x='116' y='18'/%3E%3Ccircle cx='116' cy='27' r='.9' fill='%235a4a2a' fill-opacity='.05'/%3E%3Ccircle cx='125' cy='9' r='.9' fill='%235a4a2a' fill-opacity='.05'/%3E%3Ccircle cx='125' cy='18' r='.9' fill='%235a4a2a' fill-opacity='.05'/%3E%3Ccircle cx='125' cy='27' r='.9' fill='%235a4a2a' fill-opacity='.05'/%3E%3Cuse href='%23d' x='143' y='9'/%3E%3Ccircle cx='143' cy='18' r='.9' fill='%235a4a2a' fill-opacity='.05'/%3E%3Ccircle cx='143' cy='27' r='.9' fill='%235a4a2a' fill-opacity='.05'/%3E%3Ccircle cx='152' cy='9' r='.9' fill='%235a4a2a' fill-opacity='.05'/%3E%3Cuse href='%23d' x='152' y='18'/%3E%3Ccircle cx='152' cy='27' r='.9' fill='%235a4a2a' fill-opacity='.05'/%3E%3Cuse href='%23d' x='170' y='9'/%3E%3Cuse href='%23d' x='170' y='18'/%3E%3Cuse href='%23d' x='170' y='27'/%3E%3Ccircle cx='179' cy='9' r='.9' fill='%235a4a2a' fill-opacity='.05'/%3E%3Ccircle cx='179' cy='18' r='.9' fill='%235a4a2a' fill-opacity='.05'/%3E%3Ccircle cx='179' cy='27' r='.9' fill='%235a4a2a' fill-opacity='.05'/%3E%3Cuse href='%23d' x='197' y='9'/%3E%3Ccircle cx='197' cy='18' r='.9' fill='%235a4a2a' fill-opacity='.05'/%3E%3Ccircle cx='197' cy='27' r='.9' fill='%235a4a2a' fill-opacity='.05'/%3E%3Ccircle cx='206' cy='9' r='.9' fill='%235a4a2a' fill-opacity='.05'/%3E%3Cuse href='%23d' x='206' y='18'/%3E%3Ccircle cx='206' cy='27' r='.9' fill='%235a4a2a' fill-opacity='.05'/%3E%3Ccircle cx='224' cy='9' r='.9' fill='%235a4a2a' fill-opacity='.05'/%3E%3Cuse href='%23d' x='224' y='18'/%3E%3Cuse href='%23d' x='224' y='27'/%3E%3Cuse href='%23d' x='233' y='9'/%3E%3Ccircle cx='233' cy='18' r='.9' fill='%235a4a2a' fill-opacity='.05'/%3E%3Ccircle cx='233' cy='27' r='.9' fill='%235a4a2a' fill-opacity='.05'/%3E%3Ccircle cx='251' cy='9' r='.9' fill='%235a4a2a' fill-opacity='.05'/%3E%3Cuse href='%23d' x='251' y='18'/%3E%3Cuse href='%23d' x='251' y='27'/%3E%3Cuse href='%23d' x='260' y='9'/%3E%3Ccircle cx='260' cy='18' r='.9' fill='%235a4a2a' fill-opacity='.05'/%3E%3Ccircle cx='260' cy='27' r='.9' fill='%235a4a2a' fill-opacity='.05'/%3E%3Cuse href='%23d' x='8' y='51'/%3E%3Cuse href='%23d' x='8' y='60'/%3E%3Cuse href='%23d' x='8' y='69'/%3E%3Ccircle cx='17' cy='51' r='.9' fill='%235a4a2a' fill-opacity='.05'/%3E%3Ccircle cx='17' cy='60' r='.9' fill='%235a4a2a' fill-opacity='.05'/%3E%3Ccircle cx='17' cy='69' r='.9' fill='%235a4a2a' fill-opacity='.05'/%3E%3Ccircle cx='35' cy='51' r='.9' fill='%235a4a2a' fill-opacity='.05'/%3E%3Cuse href='%23d' x='35' y='60'/%3E%3Ccircle cx='35' cy='69' r='.9' fill='%235a4a2a' fill-opacity='.05'/%3E%3Cuse href='%23d' x='44' y='51'/%3E%3Ccircle cx='44' cy='60' r='.9' fill='%235a4a2a' fill-opacity='.05'/%3E%3Ccircle cx='44' cy='69' r='.9' fill='%235a4a2a' fill-opacity='.05'/%3E%3Cuse href='%23d' x='62' y='51'/%3E%3Ccircle cx='62' cy='60' r='.9' fill='%235a4a2a' fill-opacity='.05'/%3E%3Cuse href='%23d' x='62' y='69'/%3E%3Ccircle cx='71' cy='51' r='.9' fill='%235a4a2a' fill-opacity='.05'/%3E%3Cuse href='%23d' x='71' y='60'/%3E%3Ccircle cx='71' cy='69' r='.9' fill='%235a4a2a' fill-opacity='.05'/%3E%3Cuse href='%23d' x='89' y='51'/%3E%3Ccircle cx='89' cy='60' r='.9' fill='%235a4a2a' fill-opacity='.05'/%3E%3Cuse href='%23d' x='89' y='69'/%3E%3Cuse href='%23d' x='98' y='51'/%3E%3Cuse href='%23d' x='98' y='60'/%3E%3Ccircle cx='98' cy='69' r='.9' fill='%235a4a2a' fill-opacity='.05'/%3E%3Ccircle cx='116' cy='51' r='.9' fill='%235a4a2a' fill-opacity='.05'/%3E%3Ccircle cx='116' cy='60' r='.9' fill='%235a4a2a' fill-opacity='.05'/%3E%3Ccircle cx='116' cy='69' r='.9' fill='%235a4a2a' fill-opacity='.05'/%3E%3Ccircle cx='125' cy='51' r='.9' fill='%235a4a2a' fill-opacity='.05'/%3E%3Ccircle cx='125' cy='60' r='.9' fill='%235a4a2a' fill-opacity='.05'/%3E%3Ccircle cx='125' cy='69' r='.9' fill='%235a4a2a' fill-opacity='.05'/%3E%3Cuse href='%23d' x='143' y='51'/%3E%3Ccircle cx='143' cy='60' r='.9' fill='%235a4a2a' fill-opacity='.05'/%3E%3Ccircle cx='143' cy='69' r='.9' fill='%235a4a2a' fill-opacity='.05'/%3E%3Cuse href='%23d' x='152' y='51'/%3E%3Ccircle cx='152' cy='60' r='.9' fill='%235a4a2a' fill-opacity='.05'/%3E%3Ccircle cx='152' cy='69' r='.9' fill='%235a4a2a' fill-opacity='.05'/%3E%3Cuse href='%23d' x='170' y='51'/%3E%3Cuse href='%23d' x='170' y='60'/%3E%3Ccircle cx='170' cy='69' r='.9' fill='%235a4a2a' fill-opacity='.05'/%3E%3Ccircle cx='179' cy='51' r='.9' fill='%235a4a2a' fill-opacity='.05'/%3E%3Cuse href='%23d' x='179' y='60'/%3E%3Ccircle cx='179' cy='69' r='.9' fill='%235a4a2a' fill-opacity='.05'/%3E%3Cuse href='%23d' x='197' y='51'/%3E%3Ccircle cx='197' cy='60' r='.9' fill='%235a4a2a' fill-opacity='.05'/%3E%3Ccircle cx='197' cy='69' r='.9' fill='%235a4a2a' fill-opacity='.05'/%3E%3Ccircle cx='206' cy='51' r='.9' fill='%235a4a2a' fill-opacity='.05'/%3E%3Ccircle cx='206' cy='60' r='.9' fill='%235a4a2a' fill-opacity='.05'/%3E%3Ccircle cx='206' cy='69' r='.9' fill='%235a4a2a' fill-opacity='.05'/%3E%3Cuse href='%23d' x='224' y='51'/%3E%3Ccircle cx='224' cy='60' r='.9' fill='%235a4a2a' fill-opacity='.05'/%3E%3Cuse href='%23d' x='224' y='69'/%3E%3Cuse href='%23d' x='233' y='51'/%3E%3Cuse href='%23d' x='233' y='60'/%3E%3Ccircle cx='233' cy='69' r='.9' fill='%235a4a2a' fill-opacity='.05'/%3E%3Ccircle cx='251' cy='51' r='.9' fill='%235a4a2a' fill-opacity='.05'/%3E%3Ccircle cx='251' cy='60' r='.9' fill='%235a4a2a' fill-opacity='.05'/%3E%3Ccircle cx='251' cy='69' r='.9' fill='%235a4a2a' fill-opacity='.05'/%3E%3Ccircle cx='260' cy='51' r='.9' fill='%235a4a2a' fill-opacity='.05'/%3E%3Ccircle cx='260' cy='60' r='.9' fill='%235a4a2a' fill-opacity='.05'/%3E%3Ccircle cx='260' cy='69' r='.9' fill='%235a4a2a' fill-opacity='.05'/%3E%3Ccircle cx='8' cy='93' r='.9' fill='%235a4a2a' fill-opacity='.05'/%3E%3Cuse href='%23d' x='8' y='102'/%3E%3Ccircle cx='8' cy='111' r='.9' fill='%235a4a2a' fill-opacity='.05'/%3E%3Cuse href='%23d' x='17' y='93'/%3E%3Cuse href='%23d' x='17' y='102'/%3E%3Cuse href='%23d' x='17' y='111'/%3E%3Cuse href='%23d' x='35' y='93'/%3E%3Cuse href='%23d' x='35' y='102'/%3E%3Cuse href='%23d' x='35' y='111'/%3E%3Ccircle cx='44' cy='93' r='.9' fill='%235a4a2a' fill-opacity='.05'/%3E%3Cuse href='%23d' x='44' y='102'/%3E%3Ccircle cx='44' cy='111' r='.9' fill='%235a4a2a' fill-opacity='.05'/%3E%3Ccircle cx='62' cy='93' r='.9' fill='%235a4a2a' fill-opacity='.05'/%3E%3Cuse href='%23d' x='62' y='102'/%3E%3Ccircle cx='62' cy='111' r='.9' fill='%235a4a2a' fill-opacity='.05'/%3E%3Cuse href='%23d' x='71' y='93'/%3E%3Ccircle cx='71' cy='102' r='.9' fill='%235a4a2a' fill-opacity='.05'/%3E%3Ccircle cx='71' cy='111' r='.9' fill='%235a4a2a' fill-opacity='.05'/%3E%3Ccircle cx='89' cy='93' r='.9' fill='%235a4a2a' fill-opacity='.05'/%3E%3Cuse href='%23d' x='89' y='102'/%3E%3Cuse href='%23d' x='89' y='111'/%3E%3Cuse href='%23d' x='98' y='93'/%3E%3Cuse href='%23d' x='98' y='102'/%3E%3Ccircle cx='98' cy='111' r='.9' fill='%235a4a2a' fill-opacity='.05'/%3E%3Cuse href='%23d' x='116' y='93'/%3E%3Ccircle cx='116' cy='102' r='.9' fill='%235a4a2a' fill-opacity='.05'/%3E%3Ccircle cx='116' cy='111' r='.9' fill='%235a4a2a' fill-opacity='.05'/%3E%3Ccircle cx='125' cy='93' r='.9' fill='%235a4a2a' fill-opacity='.05'/%3E%3Cuse href='%23d' x='125' y='102'/%3E%3Ccircle cx='125' cy='111' r='.9' fill='%235a4a2a' fill-opacity='.05'/%3E%3Ccircle cx='143' cy='93' r='.9' fill='%235a4a2a' fill-opacity='.05'/%3E%3Ccircle cx='143' cy='102' r='.9' fill='%235a4a2a' fill-opacity='.05'/%3E%3Ccircle cx='143' cy='111' r='.9' fill='%235a4a2a' fill-opacity='.05'/%3E%3Ccircle cx='152' cy='93' r='.9' fill='%235a4a2a' fill-opacity='.05'/%3E%3Ccircle cx='152' cy='102' r='.9' fill='%235a4a2a' fill-opacity='.05'/%3E%3Ccircle cx='152' cy='111' r='.9' fill='%235a4a2a' fill-opacity='.05'/%3E%3Cuse href='%23d' x='170' y='93'/%3E%3Ccircle cx='170' cy='102' r='.9' fill='%235a4a2a' fill-opacity='.05'/%3E%3Ccircle cx='170' cy='111' r='.9' fill='%235a4a2a' fill-opacity='.05'/%3E%3Ccircle cx='179' cy='93' r='.9' fill='%235a4a2a' fill-opacity='.05'/%3E%3Cuse href='%23d' x='179' y='102'/%3E%3Ccircle cx='179' cy='111' r='.9' fill='%235a4a2a' fill-opacity='.05'/%3E%3Cuse href='%23d' x='197' y='93'/%3E%3Ccircle cx='197' cy='102' r='.9' fill='%235a4a2a' fill-opacity='.05'/%3E%3Cuse href='%23d' x='197' y='111'/%3E%3Cuse href='%23d' x='206' y='93'/%3E%3Ccircle cx='206' cy='102' r='.9' fill='%235a4a2a' fill-opacity='.05'/%3E%3Cuse href='%23d' x='206' y='111'/%3E%3Cuse href='%23d' x='224' y='93'/%3E%3Ccircle cx='224' cy='102' r='.9' fill='%235a4a2a' fill-opacity='.05'/%3E%3Ccircle cx='224' cy='111' r='.9' fill='%235a4a2a' fill-opacity='.05'/%3E%3Ccircle cx='233' cy='93' r='.9' fill='%235a4a2a' fill-opacity='.05'/%3E%3Ccircle cx='233' cy='102' r='.9' fill='%235a4a2a' fill-opacity='.05'/%3E%3Ccircle cx='233' cy='111' r='.9' fill='%235a4a2a' fill-opacity='.05'/%3E%3Cuse href='%23d' x='251' y='93'/%3E%3Ccircle cx='251' cy='102' r='.9' fill='%235a4a2a' fill-opacity='.05'/%3E%3Cuse href='%23d' x='251' y='111'/%3E%3Cuse href='%23d' x='260' y='93'/%3E%3Ccircle cx='260' cy='102' r='.9' fill='%235a4a2a' fill-opacity='.05'/%3E%3Ccircle cx='260' cy='111' r='.9' fill='%235a4a2a' fill-opacity='.05'/%3E%3C/svg%3E");
+    --mono: "SF Mono", Menlo, Consolas, monospace;
   }
   * { box-sizing: border-box; margin: 0; padding: 0; }
-  html, body { background: var(--bg); color: var(--ink); }
+  html, body { background: var(--bg); color: var(--fg); }
   body {
-    font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", Helvetica, Arial, sans-serif;
+    font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", Helvetica, Arial, "Noto Sans", sans-serif;
     -webkit-print-color-adjust: exact; print-color-adjust: exact;
+    font-size: 20px; line-height: 1.4;
   }
+  a { color: var(--accent-ink); text-decoration: none; }
   .slide {
     width: 1280px; height: 720px; overflow: hidden; position: relative;
-    padding: 56px 72px 64px;
-    page-break-after: always; break-after: page;
+    padding: 64px 64px 60px;
+    background-color: var(--bg);
+    background-image: var(--braille);
+    break-after: page; page-break-after: always;
     display: flex; flex-direction: column;
   }
-  .slide:last-child { page-break-after: auto; break-after: auto; }
-  .kicker {
-    font-size: 18px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase;
-    color: var(--accent); margin-bottom: 10px;
+  .slide:last-child { break-after: auto; page-break-after: auto; }
+
+  /* Top bar: brand + section nav */
+  .bar {
+    position: absolute; top: 18px; left: 64px; right: 64px;
+    display: flex; align-items: center; gap: 10px;
+    font-size: 14px; color: var(--muted);
   }
-  h1 { font-size: 46px; line-height: 1.12; font-weight: 800; letter-spacing: -0.01em; margin-bottom: 28px; }
-  p, li { font-size: 25px; line-height: 1.38; }
+  .brand { display: inline-flex; align-items: center; gap: 8px; font-weight: 700; color: var(--fg); margin-right: auto; }
+  .logo {
+    display: inline-grid; grid-template-columns: repeat(2, 5px); grid-template-rows: repeat(3, 5px);
+    grid-auto-flow: column; gap: 3px; padding: 5px 6px; border-radius: 7px; background: var(--accent);
+  }
+  .logo i { width: 5px; height: 5px; border-radius: 50%; background: #fff; opacity: .3; }
+  .logo i:nth-child(2), .logo i:nth-child(3), .logo i:nth-child(4) { opacity: 1; }
+  .nav a {
+    display: inline-block; padding: 3px 10px; border: 1px solid var(--line); border-radius: 999px;
+    background: var(--surface); color: var(--muted); margin-left: 4px;
+  }
+  .nav a.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+
+  .foot {
+    position: absolute; left: 64px; right: 64px; bottom: 16px;
+    display: flex; gap: 24px; align-items: flex-end;
+    font-size: 12.5px; line-height: 1.35; color: var(--muted);
+    border-top: 1px solid var(--line); padding-top: 7px;
+  }
+  .foot .src { flex: 1; }
+  .foot .pg { white-space: nowrap; font-weight: 600; }
+
+  .kicker { font-size: 15px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--accent); margin-bottom: 6px; }
+  h1 { font-size: 38px; line-height: 1.15; font-weight: 800; letter-spacing: -.015em; margin-bottom: 20px; max-width: 1100px; }
+  .h3 { font-size: 21px; font-weight: 750; margin-bottom: 8px; }
+  p { margin-bottom: 8px; }
   ul { list-style: none; }
-  ul li { position: relative; padding-left: 30px; margin-bottom: 12px; }
-  ul li::before {
-    content: ""; position: absolute; left: 4px; top: 13px;
-    width: 11px; height: 11px; background: var(--accent); border-radius: 2px;
-  }
-  .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 44px; flex: 1; }
-  .col h2 { font-size: 26px; font-weight: 800; margin-bottom: 14px; padding-bottom: 8px; border-bottom: 3px solid var(--accent); }
-  .col li { font-size: 22px; margin-bottom: 10px; }
-  .footer {
-    position: absolute; left: 72px; right: 72px; bottom: 24px;
-    display: flex; justify-content: space-between;
-    font-size: 15px; color: var(--muted); border-top: 1px solid var(--rule); padding-top: 8px;
-  }
-  .lead { font-size: 30px; line-height: 1.35; font-weight: 600; margin-bottom: 26px; max-width: 1080px; }
-  .note { font-size: 17px; color: var(--muted); margin-top: auto; }
-  code, .mono { font-family: "SF Mono", Menlo, Monaco, Consolas, "Courier New", monospace; }
+  li { position: relative; padding-left: 22px; margin-bottom: 7px; }
+  li::before { content: ""; position: absolute; left: 2px; top: .55em; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
+  b, strong { font-weight: 700; }
+  .mono, code { font-family: var(--mono); font-size: .9em; }
+  .muted { color: var(--muted); }
 
-  /* Title + close */
-  .title-slide { background: var(--dark); color: #fff; justify-content: center; }
-  .title-slide .kicker { color: #8fb4ff; }
-  .title-slide h1 { font-size: 96px; margin-bottom: 18px; }
-  .title-slide .tag { font-size: 36px; font-weight: 600; line-height: 1.3; max-width: 1000px; margin-bottom: 30px; }
-  .title-slide p { font-size: 24px; color: #d5deea; }
-  .title-slide .footer { color: #aebcd0; border-top-color: #33465c; }
-  .links p { font-size: 26px; margin-bottom: 10px; color: #fff; }
-  .links .mono { color: #8fb4ff; font-size: 24px; }
+  .card {
+    background: var(--surface); border: 1px solid var(--line); border-radius: 14px;
+    padding: 18px 20px; box-shadow: var(--sh);
+  }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+  .grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
+  .grid4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
+  .small { font-size: 17px; }
+  .small li { margin-bottom: 5px; }
 
-  /* Pipeline */
-  .steps { display: grid; grid-template-columns: repeat(5, 1fr); gap: 14px; }
-  .step { border: 2px solid var(--ink); border-radius: 10px; padding: 16px 14px; background: #fff; }
-  .step .n { font-size: 16px; font-weight: 800; color: var(--accent); margin-bottom: 6px; }
-  .step h3 { font-size: 22px; font-weight: 800; margin-bottom: 8px; line-height: 1.2; }
-  .step p { font-size: 17px; line-height: 1.35; }
+  /* Cover */
+  .cover { justify-content: center; }
+  .cover .bigname { font-size: 88px; font-weight: 850; letter-spacing: -.03em; line-height: 1; margin-bottom: 18px; display: flex; align-items: center; gap: 24px; }
+  .bigname .logo { grid-template-columns: repeat(2, 16px); grid-template-rows: repeat(3, 16px); gap: 9px; padding: 16px 18px; border-radius: 20px; }
+  .bigname .logo i { width: 16px; height: 16px; }
+  .cover .tag { font-size: 32px; font-weight: 600; line-height: 1.3; max-width: 1000px; margin-bottom: 26px; }
+  .linkrow { display: flex; flex-wrap: wrap; gap: 12px; }
+  .btn {
+    display: inline-block; padding: 10px 18px; border-radius: 12px; font-size: 18px; font-weight: 650;
+    background: var(--surface); border: 1px solid var(--line); box-shadow: var(--sh); color: var(--fg);
+  }
+  .btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .btn .u { display: block; font-family: var(--mono); font-size: 13px; font-weight: 500; opacity: .85; margin-top: 2px; }
+  .flag { display: inline-block; font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; background: #fff5e0; color: #6b4200; border: 1px solid #e0a100; border-radius: 6px; padding: 1px 6px; margin-left: 6px; vertical-align: middle; }
+
+  /* Contents */
+  .toc { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 22px; }
+  .toc a {
+    display: flex; gap: 16px; align-items: baseline; padding: 13px 18px; border-radius: 12px;
+    background: var(--surface); border: 1px solid var(--line); color: var(--fg); box-shadow: var(--sh);
+  }
+  .toc a.req { border-left: 5px solid var(--accent); }
+  .toc .n { font-weight: 800; color: var(--accent); min-width: 34px; font-size: 22px; }
+  .toc .t { font-weight: 700; font-size: 21px; }
+  .toc .d { display: block; font-size: 15px; color: var(--muted); font-weight: 400; }
+  .toc .p { margin-left: auto; font-size: 15px; color: var(--muted); white-space: nowrap; }
+
+  /* Flow diagram */
+  .flow { display: flex; align-items: stretch; gap: 0; margin: 6px 0 18px; }
+  .flow .node { flex: 1; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; box-shadow: var(--sh); }
+  .flow .node.hi { border: 2px solid var(--accent); }
+  .flow .node .s { font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--accent); }
+  .flow .node .l { font-size: 19px; font-weight: 700; line-height: 1.2; margin: 2px 0 4px; }
+  .flow .node .x { font-size: 14.5px; color: var(--muted); line-height: 1.3; }
+  .flow .arr { width: 30px; flex: none; display: flex; align-items: center; justify-content: center; color: var(--accent); font-size: 22px; font-weight: 800; }
+
+  .cue { display: flex; gap: 12px; align-items: baseline; margin-bottom: 6px; font-size: 17px; }
+  .cue .k { min-width: 128px; font-weight: 700; }
+  .talk { font-size: 16.5px; line-height: 1.45; }
+  .talk .who { font-weight: 700; color: var(--accent); display: inline-block; min-width: 80px; }
+
+  /* Big stat */
+  .stat { display: flex; flex-direction: column; justify-content: center; }
+  .stat .num { font-size: 92px; font-weight: 850; letter-spacing: -.04em; line-height: .95; color: var(--accent); }
+  .stat .lab { font-size: 21px; font-weight: 650; margin-top: 8px; line-height: 1.25; }
+  .stat .src { font-size: 13px; color: var(--muted); margin-top: 6px; }
+  .mini .num { font-size: 40px; font-weight: 800; color: var(--accent); letter-spacing: -.02em; line-height: 1; }
+  .mini .lab { font-size: 16px; font-weight: 600; margin-top: 6px; line-height: 1.3; }
+  .mini .src { font-size: 12.5px; color: var(--muted); margin-top: 5px; line-height: 1.3; }
+  .est { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: #6b4200; background: #fff5e0; border-radius: 4px; padding: 1px 5px; vertical-align: middle; }
 
   /* Tables */
-  table { width: 100%; border-collapse: collapse; }
-  th, td { text-align: left; padding: 13px 16px; border-bottom: 2px solid var(--rule); vertical-align: top; }
-  th { font-size: 18px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); border-bottom: 3px solid var(--ink); }
-  td { font-size: 23px; line-height: 1.3; }
-  td.mono { font-size: 23px; color: var(--accent); font-weight: 600; }
-  .risk td { font-size: 19px; padding: 9px 14px; }
-  .risk th { font-size: 15px; padding: 8px 14px; }
+  table { width: 100%; border-collapse: separate; border-spacing: 0; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; box-shadow: var(--sh); font-size: 16.5px; }
+  th, td { text-align: left; vertical-align: top; padding: 9px 12px; border-bottom: 1px solid var(--line); line-height: 1.3; }
+  th { background: var(--surface-2); font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+  tr:last-child td { border-bottom: 0; }
+  td b { white-space: nowrap; }
+  .ok { color: #137333; font-weight: 700; }
+  .warn { color: #6b4200; font-weight: 700; }
 
-  .box { background: var(--accent-soft); border-left: 6px solid var(--accent); padding: 16px 22px; border-radius: 4px; }
-  .box p { font-size: 22px; }
-  .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; margin-bottom: 22px; }
-  .stat { border: 2px solid var(--ink); border-radius: 10px; padding: 14px 18px; }
-  .stat .v { font-size: 38px; font-weight: 800; color: var(--accent); }
-  .stat .l { font-size: 19px; line-height: 1.3; }
-  .stat .s { font-size: 14px; color: var(--muted); margin-top: 6px; }
-  .phases { display: grid; grid-template-columns: repeat(3, 1fr); gap: 22px; }
-  .phase { border-top: 6px solid var(--accent); background: #f5f7fa; padding: 18px 20px; border-radius: 0 0 8px 8px; }
-  .phase h2 { font-size: 24px; font-weight: 800; margin-bottom: 10px; }
-  .phase li { font-size: 19px; margin-bottom: 8px; padding-left: 24px; }
-  .phase li::before { top: 10px; width: 9px; height: 9px; }
+  /* Steps (launch) */
+  .steps { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
+  .steps .card { padding: 14px 16px; }
+  .steps .ph { font-size: 12.5px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--accent); }
+  .steps .h3 { font-size: 19px; margin: 2px 0 8px; }
+  .steps li { font-size: 15.5px; margin-bottom: 5px; padding-left: 18px; }
+  .steps li::before { width: 7px; height: 7px; }
+  .metric { margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--line-strong); font-size: 14.5px; }
+  .metric b { color: var(--accent-ink); }
+
+  .callout { border-left: 5px solid var(--accent); background: var(--accent-soft); padding: 12px 18px; border-radius: 0 10px 10px 0; font-size: 19px; font-weight: 600; }
 </style>
 </head>
 <body>
 
-<!-- 1 Title -->
-<section class="slide title-slide">
-  <div class="kicker">Hackathon submission</div>
-  <h1>Scribeless</h1>
-  <p class="tag">An exam scribe you talk to. The student answers by speaking, in English, Hindi, Kannada, Tamil or Telugu. The app writes the exact words.</p>
-  <p>No keyboard. Open-source models in the browser. No API keys. Audio stays on the device.</p>
-  <div class="footer"><span>Scribeless</span><span>1 / 12</span></div>
+<!-- ============ 1. COVER ============ -->
+<section class="slide cover" id="cover">
+  <div class="bar"><span class="brand">Team lion-chan</span>
+    <span class="nav"><a href="#contents">Contents</a><a href="#problem">1 Problem</a><a href="#users">2 Users</a><a href="#depends">3 Dependencies</a><a href="#launch">4 Launch</a></span></div>
+  <div class="kicker">Hackathon pitch · Team lion-chan</div>
+  <div class="bigname"><span class="logo" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></span><h1 style="font-size:88px;margin:0;">Scribeless</h1></div>
+  <p class="tag">A student who cannot see or cannot write speaks the answers. The app writes them word for word and reads them back. No human scribe is necessary.</p>
+  <p class="small muted" style="margin-bottom:22px;">English, Hindi, Kannada, Tamil and Telugu. Open-source models run in the browser. Audio stays on the device.</p>
+  <div class="linkrow">
+    <a class="btn primary" href="https://nikhil-nagendra.github.io/scribeless/">Try the live app<span class="u">nikhil-nagendra.github.io/scribeless</span></a>
+    <a class="btn" href="https://github.com/Nikhil-Nagendra/scribeless">Source code<span class="u">github.com/Nikhil-Nagendra/scribeless</span></a>
+    <a class="btn" href="#video">Demo video: link added at submission<span class="u">YouTube <span class="flag">TODO</span></span></a>
+  </div>
+  <div class="foot"><span class="src">Scribeless is a prototype built for a hackathon. All key points in this deck are text. Click a heading in the bar above to jump to a section.</span><span class="pg">1 / 13</span></div>
 </section>
 
-<!-- 2 Problem -->
-<section class="slide">
-  <div class="kicker">Problem</div>
-  <h1>Students who cannot write depend on a human scribe in exams</h1>
-  <div class="cols">
-    <div class="col">
-      <h2>Human scribes</h2>
+<!-- ============ 2. CONTENTS ============ -->
+<section class="slide" id="contents">
+  <div class="bar"><span class="brand"><span class="logo"><i></i><i></i><i></i><i></i><i></i><i></i></span>Scribeless</span>
+    <span class="nav"><a class="on" href="#contents">Contents</a><a href="#problem">1 Problem</a><a href="#users">2 Users</a><a href="#depends">3 Dependencies</a><a href="#launch">4 Launch</a></span></div>
+  <div class="kicker">Contents</div>
+  <h1>Click a section to go to it</h1>
+  <nav class="toc">
+    <a class="req" href="#problem"><span class="n">1</span><span class="t">Problem and solution<span class="d">Who has the problem. How Scribeless solves it.</span></span><span class="p">p. 3–4</span></a>
+    <a href="#how"><span class="n">·</span><span class="t">How it works<span class="d">The flow, the sound cues, a sample talk.</span></span><span class="p">p. 5</span></a>
+    <a class="req" href="#users"><span class="n">2</span><span class="t">Who it is for<span class="d">The users, how many, and the exam rules.</span></span><span class="p">p. 6–7</span></a>
+    <a class="req" href="#depends"><span class="n">3</span><span class="t">What it depends on<span class="d">Models, services, risks and fallbacks.</span></span><span class="p">p. 8–9</span></a>
+    <a class="req" href="#launch"><span class="n">4</span><span class="t">Launch plan<span class="d">First users, steps, metrics, growth.</span></span><span class="p">p. 10–11</span></a>
+    <a href="#tested"><span class="n">·</span><span class="t">What is tested, and the limits<span class="d">Real test results. Known problems.</span></span><span class="p">p. 12</span></a>
+    <a href="#links"><span class="n">·</span><span class="t">Try it<span class="d">Live app, source code, demo video.</span></span><span class="p">p. 13</span></a>
+    <a href="https://nikhil-nagendra.github.io/scribeless/"><span class="n">↗</span><span class="t">Open the live app<span class="d">nikhil-nagendra.github.io/scribeless</span></span></a>
+  </nav>
+  <div class="foot"><span class="src">The four required parts have a blue edge. Each page has this bar at the top: it links back to Contents and to the four parts.</span><span class="pg">2 / 13</span></div>
+</section>
+
+<!-- ============ 3. PROBLEM ============ -->
+<section class="slide" id="problem">
+  <div class="bar"><span class="brand"><span class="logo"><i></i><i></i><i></i><i></i><i></i><i></i></span>Scribeless</span>
+    <span class="nav"><a href="#contents">Contents</a><a class="on" href="#problem">1 Problem</a><a href="#users">2 Users</a><a href="#depends">3 Dependencies</a><a href="#launch">4 Launch</a></span></div>
+  <div class="kicker">1 · Problem and solution</div>
+  <h1>Problem: a student who cannot write needs a scribe</h1>
+  <div class="grid3" style="margin-bottom:18px;">
+    <div class="card"><div class="h3">Who has the problem</div><ul class="small">
+      <li>Blind and low-vision students.</li>
+      <li>Students who cannot use their hands, for example after an accident or with a fracture.</li>
+      <li>Other students who have difficulty in writing.</li>
+    </ul></div>
+    <div class="card"><div class="h3">What happens now</div><ul class="small">
+      <li>The law gives them a scribe: a person who writes what the student says.</li>
+      <li>The school must find a scribe for each exam.</li>
+      <li>The scribe must not help the student.</li>
+    </ul></div>
+    <div class="card"><div class="h3">What goes wrong</div><ul class="small">
+      <li>Scribes are hard to find, mostly in small towns.</li>
+      <li>A scribe can mishear, change words or add ideas.</li>
+      <li>The student cannot check what the scribe wrote.</li>
+      <li>The student loses privacy and independence.</li>
+    </ul></div>
+  </div>
+  <div class="callout">Typing software does not solve this: a blind student or a student with a broken arm cannot type an exam answer fast, and most screen tools need training and a keyboard.</div>
+  <div class="foot"><span class="src">Scribe right: Rights of Persons with Disabilities Act 2016, s. 17(i) (modify the examination system: extra time, scribe). Scribe rules: Ministry of Social Justice and Empowerment (DEPwD) guidelines, 29 Aug 2018 and OM of 10 Aug 2022. The "what goes wrong" points are the team's own analysis. We did not measure them.</span><span class="pg">3 / 13</span></div>
+</section>
+
+<!-- ============ 4. SOLUTION ============ -->
+<section class="slide" id="solution">
+  <div class="bar"><span class="brand"><span class="logo"><i></i><i></i><i></i><i></i><i></i><i></i></span>Scribeless</span>
+    <span class="nav"><a href="#contents">Contents</a><a class="on" href="#problem">1 Problem</a><a href="#users">2 Users</a><a href="#depends">3 Dependencies</a><a href="#launch">4 Launch</a></span></div>
+  <div class="kicker">1 · Problem and solution</div>
+  <h1>Solution: an app scribe that writes but does not help</h1>
+  <div class="grid2" style="flex:1;">
+    <div>
       <ul>
-        <li>Scribes are scarce and cost money.</li>
-        <li>Each exam needs a scribe on a fixed date.</li>
-        <li>A scribe can misread or change an answer by accident.</li>
-        <li>The student loses independence and privacy.</li>
+        <li><b>Hands-free.</b> The student talks to the app. Voice sign-in asks the language, the name and the roll number. An optional guide follows. Then the exam starts.</li>
+        <li><b>Verbatim.</b> The app writes the exact words. It never corrects, rewrites or improves them.</li>
+        <li><b>Read-back.</b> The app reads each answer back, so the student can check it and say it again.</li>
+        <li><b>Maths.</b> Spoken maths becomes LaTeX by fixed rules. The same words always give the same LaTeX.</li>
+        <li><b>All question types.</b> Multiple choice, true/false and written. There are 10 demo papers.</li>
       </ul>
     </div>
-    <div class="col">
-      <h2>Current software</h2>
+    <div>
       <ul>
-        <li>Maths is the hardest part. Maths notation is visual.</li>
-        <li>Dictation tools correct and rewrite words. Exams do not allow this.</li>
-        <li>Dictation tools cannot write maths.</li>
-        <li>English-only models fail on Indian accents and Indian names, and do not speak Hindi, Kannada, Tamil or Telugu.</li>
+        <li><b>Five languages.</b> English, Hindi, Kannada, Tamil and Telugu.</li>
+        <li><b>Private.</b> Open-source models run in the browser. Audio does not leave the device.</li>
+        <li><b>Audit log.</b> The invigilator downloads the answer sheet (LaTeX or HTML) and a log with each heard part, the time and the model.</li>
+        <li><b>Runs anywhere.</b> A static website, or Docker with one command on port 3000. No secret keys.</li>
+        <li><b>Free to use.</b> No per-use cost. No account. No tracking.</li>
       </ul>
     </div>
   </div>
-  <div class="footer"><span>Scribeless</span><span>2 / 12</span></div>
+  <div class="foot"><span class="src">Source: Scribeless README and code, github.com/Nikhil-Nagendra/scribeless. Spoken-maths rules: src/lib/math. Voice commands: src/lib/commands.ts.</span><span class="pg">4 / 13</span></div>
 </section>
 
-<!-- 3 Solution -->
-<section class="slide">
-  <div class="kicker">Solution</div>
-  <h1>Scribeless is a scribe, not an assistant</h1>
-  <p class="lead">Scribeless is a web app. The student speaks an exam answer. The app writes the words exactly as spoken. Then it reads them back.</p>
-  <ul>
-    <li>Spoken maths becomes LaTeX. Fixed, published rules do this.</li>
-    <li>The app never rewrites, summarises, or improves the words of the student.</li>
-    <li>This rule protects exam integrity.</li>
-    <li>It is a conversation. The app asks; the student answers. Sign-in, navigation and "finish exam" are all spoken. No keys to learn.</li>
-    <li>Five languages: English (India), Hindi, Kannada, Tamil, Telugu.</li>
-    <li>The student exports the answer sheet as LaTeX, HTML, or print.</li>
-  </ul>
-  <div class="footer"><span>Scribeless</span><span>3 / 12</span></div>
-</section>
-
-<!-- 4 How it works -->
-<section class="slide">
-  <div class="kicker">How it works</div>
-  <h1>Listen, write, read back. All in the browser.</h1>
-  <div class="steps">
-    <div class="step"><div class="n">STEP 1</div><h3>Listen</h3><p>Hands-free: a voice detector finds the end of each answer. The app keeps the audio for review.</p></div>
-    <div class="step"><div class="n">STEP 2</div><h3>Transcribe</h3><p>Whisper, with Indian-speech fine-tunes for Hindi and Kannada, and a context prompt for names and subject words.</p></div>
-    <div class="step"><div class="n">STEP 3</div><h3>Decide</h3><p>A whole-take command ("next question", "अगला प्रश्न") runs. Anything else is written verbatim; maths becomes LaTeX.</p></div>
-    <div class="step"><div class="n">STEP 4</div><h3>Read back</h3><p>Kokoro (English) and MMS-TTS (Indian languages) read the answer back.</p></div>
-    <div class="step"><div class="n">STEP 5</div><h3>Export</h3><p>KaTeX shows the maths. The student exports LaTeX, HTML, or print.</p></div>
+<!-- ============ 5. HOW IT WORKS ============ -->
+<section class="slide" id="how">
+  <div class="bar"><span class="brand"><span class="logo"><i></i><i></i><i></i><i></i><i></i><i></i></span>Scribeless</span>
+    <span class="nav"><a href="#contents">Contents</a><a href="#problem">1 Problem</a><a href="#users">2 Users</a><a href="#depends">3 Dependencies</a><a href="#launch">4 Launch</a></span></div>
+  <div class="kicker">How it works · Demo</div>
+  <h1>Listen, write, read back. All on the student's device.</h1>
+  <div class="flow">
+    <div class="node"><div class="s">Step 1</div><div class="l">Student speaks</div><div class="x">A voice detector finds the start and the end of the answer.</div></div>
+    <div class="arr">→</div>
+    <div class="node hi"><div class="s">Step 2</div><div class="l">Whisper in the browser</div><div class="x">Speech to text, with the question as context. WebGPU or WASM.</div></div>
+    <div class="arr">→</div>
+    <div class="node"><div class="s">Step 3</div><div class="l">Command or answer?</div><div class="x">A command only if the whole take is a command phrase.</div></div>
+    <div class="arr">→</div>
+    <div class="node"><div class="s">Step 4</div><div class="l">Verbatim text</div><div class="x">Exact words. Spoken maths to LaTeX by fixed rules.</div></div>
+    <div class="arr">→</div>
+    <div class="node hi"><div class="s">Step 5</div><div class="l">Read-back</div><div class="x">Kokoro, MMS-TTS or the system voice reads it back.</div></div>
   </div>
-  <div class="cols" style="margin-top:26px; gap:30px;">
-    <div class="col">
-      <h2>Models per language</h2>
-      <ul><li>English: Whisper small + Indian-names prompt. Hindi / Kannada / Telugu: IIT Madras Whisper fine-tunes (Telugu converted by us, works without a GPU). Tamil: small with a native-script prompt.</li><li>Optional: Sarvam Saaras v4 and Bulbul (cloud, with the school's own key).</li></ul>
+  <div class="grid2">
+    <div class="card"><div class="h3">Sound cues: the student always knows the state</div>
+      <div class="cue"><span class="k">"Ting"</span><span>Your turn. Speak now.</span></div>
+      <div class="cue"><span class="k">Soft blip</span><span>The app hears you.</span></div>
+      <div class="cue"><span class="k">Falling tone</span><span>Got it. The answer is saved.</span></div>
+      <div class="cue"><span class="k">Barge-in</span><span>Talk over the app to stop it at once.</span></div>
     </div>
-    <div class="col">
-      <h2>Talk, do not type</h2>
-      <ul><li>Clear cues: a "ting" means your turn; if the student talks over the app, it stops and listens. Names and "finish exam" are confirmed with yes / no.</li><li>Keys are optional: hold Space = answer, hold Ctrl = command, for a noisy room.</li></ul>
+    <div class="card talk"><div class="h3">A sample talk (Hindi)</div>
+      <div><span class="who">App</span>Which language do you want to use?</div>
+      <div><span class="who">Student</span>Hindi.</div>
+      <div><span class="who">App</span>आपका नाम क्या है? (What is your name?)</div>
+      <div><span class="who">Student</span>मेरा नाम सागर है। (My name is Sagar.)</div>
+      <div><span class="who">App</span>मैंने सागर सुना। क्या यह सही है?</div>
+      <div><span class="who">Student</span>अगला प्रश्न (next question) → a command</div>
     </div>
   </div>
-  <div class="footer"><span>Scribeless</span><span>4 / 12</span></div>
+  <div class="foot"><span class="src">Watch it: <a href="#video">Demo video: link added at submission</a> <span class="flag">TODO</span> · Try it: <a href="https://nikhil-nagendra.github.io/scribeless/">nikhil-nagendra.github.io/scribeless</a></span><span class="pg">5 / 13</span></div>
 </section>
 
-<!-- 5 Trust -->
-<section class="slide">
-  <div class="kicker">Why exam boards can trust it</div>
-  <h1>Verbatim text, fixed rules, and a full audit trail</h1>
-  <div class="cols" style="grid-template-columns: 1fr 1fr 1fr; gap: 30px;">
-    <div class="col">
-      <h2>Verbatim</h2>
-      <ul><li>The app writes only the spoken words.</li><li>It does not add, remove, or correct ideas.</li><li>No AI model writes or edits the answer.</li></ul>
+<!-- ============ 6. USERS ============ -->
+<section class="slide" id="users">
+  <div class="bar"><span class="brand"><span class="logo"><i></i><i></i><i></i><i></i><i></i><i></i></span>Scribeless</span>
+    <span class="nav"><a href="#contents">Contents</a><a href="#problem">1 Problem</a><a class="on" href="#users">2 Users</a><a href="#depends">3 Dependencies</a><a href="#launch">4 Launch</a></span></div>
+  <div class="kicker">2 · Who it is for</div>
+  <h1>Who it is for: students who must speak their exam answers</h1>
+  <div class="grid2" style="grid-template-columns: 1.05fr 1fr; gap: 28px; flex: 1;">
+    <div class="card stat">
+      <div class="num">50.3 lakh</div>
+      <div class="lab">people in India with a seeing disability (5,033,431)</div>
+      <div class="src">Census of India 2011, disability by type (C-20 series), as given in National Health Profile 2018, table 3.2.8. Total people with a disability: 2.68 crore.</div>
+      <div style="height:16px"></div>
+      <div class="num" style="font-size:62px;">40.2 lakh</div>
+      <div class="lab">people with a disability, age 5–19, attend an educational institution (all disability types)</div>
+      <div class="src">MoSPI, "Disabled Persons in India: A Statistical Profile 2016" (Census 2011 data).</div>
     </div>
-    <div class="col">
-      <h2>Fixed rules</h2>
-      <ul><li>A published rule table changes spoken maths to LaTeX.</li><li>The same input always gives the same output.</li><li>Anyone can check the rules.</li></ul>
-    </div>
-    <div class="col">
-      <h2>Audit</h2>
-      <ul><li>The app keeps the audio and the verbatim transcript.</li><li>An examiner can compare the two.</li><li>Audio never leaves the device.</li></ul>
+    <div>
+      <div class="h3">Users</div>
+      <ul class="small">
+        <li><b>Primary:</b> blind and low-vision school and college students in board and university exams.</li>
+        <li><b>Also:</b> students with a temporary disability, for example a broken arm or hand injury before an exam.</li>
+        <li><b>Also:</b> students with other specified disabilities who have difficulty in writing.</li>
+        <li><b>Buyers and helpers:</b> schools for the blind, special educators, exam centres and invigilators.</li>
+      </ul>
+      <div class="h3" style="margin-top:10px;">How many could use it</div>
+      <ul class="small">
+        <li>We do not know the exact number of students who use a scribe. No national count is public.</li>
+        <li>The figures on the left are the best public base numbers. The next page gives more numbers.</li>
+        <li>Temporary disability: we found no national count. We do not estimate it.</li>
+      </ul>
     </div>
   </div>
-  <div class="footer"><span>Scribeless</span><span>5 / 12</span></div>
+  <div class="foot"><span class="src">Census 2011: censusindia.gov.in. National Health Profile 2018: cbhidghs.mohfw.gov.in. MoSPI 2016: mospi.gov.in/publication_reports/Disabled_persons_in_India_2016.pdf. Census 2011 is the latest census with disability data.</span><span class="pg">6 / 13</span></div>
 </section>
 
-<!-- 6 Maths table -->
-<section class="slide">
-  <div class="kicker">Spoken maths</div>
-  <h1>Fixed rules change spoken maths to LaTeX</h1>
+<!-- ============ 7. NUMBERS AND RULES ============ -->
+<section class="slide" id="numbers">
+  <div class="bar"><span class="brand"><span class="logo"><i></i><i></i><i></i><i></i><i></i><i></i></span>Scribeless</span>
+    <span class="nav"><a href="#contents">Contents</a><a href="#problem">1 Problem</a><a class="on" href="#users">2 Users</a><a href="#depends">3 Dependencies</a><a href="#launch">4 Launch</a></span></div>
+  <div class="kicker">2 · Who it is for</div>
+  <h1>More numbers, and the rules that give students a scribe</h1>
+  <div class="grid4" style="margin-bottom:16px;">
+    <div class="card mini"><div class="num">48 lakh</div><div class="lab">blind people in India, 2017 <span class="est">estimate</span></div><div class="src">National Blindness and Visual Impairment Survey 2015–19, NPCBVI / AIIMS. Also 2.92 crore with moderate or severe vision loss.</div></div>
+    <div class="card mini"><div class="num">1.09 crore</div><div class="lab">UDID disability cards made (all types), to 15 Jul 2024</div><div class="src">DEPwD, reply in Parliament, Aug 2024. No public split by type of disability.</div></div>
+    <div class="card mini"><div class="num">22.7 lakh</div><div class="lab">children with special needs in school, 2021-22 (all types)</div><div class="src">UDISE+ 2021-22 report, Ministry of Education.</div></div>
+    <div class="card mini"><div class="num">220 crore</div><div class="lab">people in the world with near or distance vision impairment</div><div class="src">WHO fact sheet, Blindness and vision impairment; World report on vision, 2019.</div></div>
+  </div>
+  <div class="grid2">
+    <div class="card"><div class="h3">Board exams</div><ul class="small">
+      <li>CBSE lets students with disabilities use a scribe, extra time, or both. Schools request this on the Pariksha Sangam portal.</li>
+      <li>CBSE 2020: <b>6,844</b> Class 10 and <b>3,718</b> Class 12 candidates were in special-needs categories. Not all use a scribe. This is the latest public number we found.</li>
+      <li>State boards give similar help. We found no national total.</li>
+    </ul></div>
+    <div class="card"><div class="h3">The law and the scribe rules</div><ul class="small">
+      <li><b>RPwD Act 2016, s. 17(i):</b> change the exam system for students with disabilities, for example extra time and a scribe.</li>
+      <li><b>MSJE / DEPwD guidelines, 2018 and 10 Aug 2022:</b> scribe and extra time in written exams. The 2022 OM also covers people with less than 40% disability who have difficulty in writing.</li>
+      <li>Supreme Court, 2021 and 2025: denial of a scribe can be discrimination.</li>
+    </ul></div>
+  </div>
+  <div class="foot"><span class="src">NBVIS 2015–19: npcbvi.mohfw.gov.in. UDID: rsdebate.nic.in (Rajya Sabha answer, 07 Aug 2024). UDISE+: dsel.education.gov.in. WHO: who.int/news-room/fact-sheets/detail/blindness-and-visual-impairment. CBSE 2020: PTI report, 5 Jun 2020. DEPwD OMs: depwd.gov.in. 1 crore = 10 million; 1 lakh = 100,000.</span><span class="pg">7 / 13</span></div>
+</section>
+
+<!-- ============ 8. DEPENDENCIES ============ -->
+<section class="slide" id="depends">
+  <div class="bar"><span class="brand"><span class="logo"><i></i><i></i><i></i><i></i><i></i><i></i></span>Scribeless</span>
+    <span class="nav"><a href="#contents">Contents</a><a href="#problem">1 Problem</a><a href="#users">2 Users</a><a class="on" href="#depends">3 Dependencies</a><a href="#launch">4 Launch</a></span></div>
+  <div class="kicker">3 · What it depends on</div>
+  <h1>What it depends on: open models that run in the browser</h1>
   <table>
-    <thead><tr><th style="width:52%">The student says</th><th>The app writes (LaTeX)</th></tr></thead>
-    <tbody>
-      <tr><td>x squared plus 2 x equals 5</td><td class="mono">x^{2}+2x=5</td></tr>
-      <tr><td>a plus b all over c</td><td class="mono">\frac{a+b}{c}</td></tr>
-      <tr><td>integral from 0 to 1 of x squared d x</td><td class="mono">\int_{0}^{1} x^{2}\,dx</td></tr>
-      <tr><td>square root of b squared minus 4 a c</td><td class="mono">\sqrt{b^{2}-4ac}</td></tr>
-    </tbody>
+    <tr><th style="width:17%">Part</th><th style="width:37%">What we use</th><th style="width:16%">Licence</th><th>Where it runs, and the cost</th></tr>
+    <tr><td><b>Speech to text</b></td><td>OpenAI Whisper (small.en, small, base, large-v3-turbo). IIT Madras (vasista22) fine-tunes for Hindi, Kannada, Telugu.</td><td>MIT / Apache-2.0</td><td>In the browser. Downloaded once, then cached. <span class="ok">No per-use cost.</span></td></tr>
+    <tr><td><b>Telugu model</b></td><td>vasista22 whisper-telugu-base, converted to ONNX by us (8-bit decoder).</td><td>Apache-2.0</td><td>Served by our own site (about 160 MB). <span class="ok">No third party.</span></td></tr>
+    <tr><td><b>Voices</b></td><td>Kokoro-82M (English). Meta MMS-TTS (Hindi, Kannada, Tamil, Telugu). Device system voices.</td><td>Apache-2.0 / <span class="warn">CC-BY-NC-4.0</span></td><td>In the browser or the operating system. <span class="ok">No per-use cost.</span></td></tr>
+    <tr><td><b>Runtime</b></td><td>transformers.js 3, ONNX Runtime Web. WebGPU, or WebAssembly (WASM) without a GPU.</td><td>Apache-2.0</td><td>In the browser.</td></tr>
+    <tr><td><b>Model hosting</b></td><td>Hugging Face (download of most models).</td><td>—</td><td>Free today. First load: about 250–900 MB.</td></tr>
+    <tr><td><b>Optional cloud</b></td><td>Sarvam AI: Saaras v4 (speech to text), Bulbul v3 (voice).</td><td>Commercial API</td><td><span class="warn">Off by default.</span> Only with the school's own key. Audio then leaves the device.</td></tr>
+    <tr><td><b>Hosting</b></td><td>Static site (GitHub Pages) or Docker + nginx on port 3000.</td><td>—</td><td>Free or any small server. No secret keys.</td></tr>
   </table>
-  <p class="note">The student presses M to set maths mode. The app reads the maths back in words. KaTeX shows the result on the screen.</p>
-  <div class="footer"><span>Scribeless</span><span>6 / 12</span></div>
+  <div class="foot"><span class="src">Source: README "How it works" and the parts table; model cards on huggingface.co (openai/whisper-*, vasista22/whisper-*, hexgrad/Kokoro-82M, facebook/mms-tts-*); sarvam.ai.</span><span class="pg">8 / 13</span></div>
 </section>
 
-<!-- 7 Who + market -->
-<section class="slide">
-  <div class="kicker">Who it is for</div>
-  <h1>Students who use a scribe, and the institutions that support them</h1>
-  <div class="stats">
-    <div class="stat"><div class="v">2.2 billion+</div><div class="l">people have a vision impairment (estimate)</div><div class="s">Source: WHO, World Report on Vision</div></div>
-    <div class="stat"><div class="v">~43 million</div><div class="l">people are blind (estimate)</div><div class="s">Source: WHO / IAPB Vision Atlas</div></div>
-    <div class="stat"><div class="v">About 5 million</div><div class="l">people in India have a seeing disability (estimate)</div><div class="s">Source: Census of India 2011, disability data</div></div>
-  </div>
-  <div class="cols" style="gap:36px;">
-    <div class="col">
-      <h2>Students</h2>
-      <ul><li>Blind and low-vision students in school, university, and competitive exams.</li><li>Students with motor disabilities or dyslexia who use scribes.</li></ul>
-    </div>
-    <div class="col">
-      <h2>Institutions</h2>
-      <ul><li>Exam boards, university disability offices, schools for the blind, and NGOs.</li><li>Rules in India, the UK, and the US already allow scribes as an access arrangement.</li></ul>
-    </div>
-  </div>
-  <div class="footer"><span>Scribeless</span><span>7 / 12</span></div>
-</section>
-
-<!-- 8 Dependencies -->
-<section class="slide">
-  <div class="kicker">Dependencies and risk</div>
-  <h1>What Scribeless uses, and what we do if it stops</h1>
-  <table class="risk">
-    <thead><tr><th style="width:30%">Dependency</th><th style="width:22%">Licence</th><th>If it becomes costly or stops</th></tr></thead>
-    <tbody>
-      <tr><td>Whisper (OpenAI)</td><td>MIT</td><td>Open weights. We mirror them. We can use whisper.cpp or faster-whisper.</td></tr>
-      <tr><td>Kokoro-82M TTS</td><td>Apache-2.0</td><td>We can use Piper TTS. The system voice is a built-in fallback.</td></tr>
-      <tr><td>Indian-language models (vasista22 Whisper fine-tunes, MMS-TTS)</td><td>Apache-2.0 / CC-BY-NC</td><td>Open weights, we mirror them. For commercial use we replace MMS-TTS with AI4Bharat Indic-TTS or system voices.</td></tr>
-      <tr><td>Sarvam AI (optional)</td><td>Paid API, Rs 0.49/min STT</td><td>Off by default. If it gets costly or stops, the local open-source model is already loaded as the backup.</td></tr>
-      <tr><td>Transformers.js, ONNX Runtime Web</td><td>Apache-2.0, MIT</td><td>We can run a local server for the exam centre.</td></tr>
-      <tr><td>KaTeX</td><td>MIT</td><td>We bundle it with the app. It needs no network.</td></tr>
-      <tr><td>Hugging Face Hub (model download)</td><td>Hosting</td><td>We self-host the models. The Docker image can include them.</td></tr>
-      <tr><td>Browser WebGPU / WASM</td><td>Standard</td><td>Low-end devices are slow. We use a smaller model or a local server.</td></tr>
-    </tbody>
+<!-- ============ 9. RISKS ============ -->
+<section class="slide" id="risks">
+  <div class="bar"><span class="brand"><span class="logo"><i></i><i></i><i></i><i></i><i></i><i></i></span>Scribeless</span>
+    <span class="nav"><a href="#contents">Contents</a><a href="#problem">1 Problem</a><a href="#users">2 Users</a><a class="on" href="#depends">3 Dependencies</a><a href="#launch">4 Launch</a></span></div>
+  <div class="kicker">3 · What it depends on</div>
+  <h1>If a tool gets costly or stops working, this is what we do</h1>
+  <table>
+    <tr><th style="width:24%">Risk</th><th style="width:30%">What happens</th><th>Our plan (status)</th></tr>
+    <tr><td><b>Models get costly</b></td><td>Cannot happen to the core. All core models are open-weight and run on the device.</td><td>We cache or host the weights. There is no per-use fee. <span class="ok">Done.</span></td></tr>
+    <tr><td><b>Hugging Face stops or blocks</b></td><td>New devices cannot download models. Devices with a cache still work.</td><td>Self-host all weights on our own site or the school's server. <span class="ok">Done for Telugu.</span> Others: copy the same way.</td></tr>
+    <tr><td><b>Sarvam gets costly or stops</b></td><td>Only the optional cloud mode is lost.</td><td>The local Whisper model stays loaded as the backup. <span class="ok">Done.</span></td></tr>
+    <tr><td><b>MMS-TTS licence is non-commercial</b></td><td>We cannot sell a product with these voices.</td><td>Use the device system voices (already supported) or other open voices, for example AI4Bharat Indic-TTS. <span class="warn">Planned.</span></td></tr>
+    <tr><td><b>Browser has no WebGPU</b></td><td>The GPU path does not start.</td><td>WASM fallback runs on the CPU. <span class="ok">Done.</span> Telugu works without a GPU. Tamil is less accurate without a GPU.</td></tr>
+    <tr><td><b>Weak device or slow network</b></td><td>First download is slow (250–900 MB).</td><td>Pre-load at the exam centre the day before. Later visits use the cache. <span class="warn">Process to write.</span></td></tr>
   </table>
-  <p class="note">There is no cost for each use. The model runs on the device of the student. We need no API keys.</p>
-  <div class="footer"><span>Scribeless</span><span>8 / 12</span></div>
+  <div class="foot"><span class="src">Source: README sections "Limits (prototype)" and "Security and privacy". Licences: CC-BY-NC-4.0 for facebook/mms-tts-* on huggingface.co.</span><span class="pg">9 / 13</span></div>
 </section>
 
-<!-- 9 Launch -->
-<section class="slide">
-  <div class="kicker">Launch and growth</div>
-  <h1>Start with pilots. Then get exam boards to accept it.</h1>
-  <div class="phases">
-    <div class="phase">
-      <h2>1. Pilot</h2>
-      <ul><li>Work with one school for the blind.</li><li>Work with one university disability office.</li><li>Use mock exams first.</li></ul>
-    </div>
-    <div class="phase">
-      <h2>2. Partners</h2>
-      <ul><li>Partner with NGOs, for example national blind associations.</li><li>Train assistive-technology trainers.</li><li>Share in open-source and accessibility forums.</li></ul>
-    </div>
-    <div class="phase">
-      <h2>3. Approval</h2>
-      <ul><li>Ask exam boards to accept it as an access arrangement.</li><li>Publish the rule table.</li><li>Give the audit log: audio and verbatim transcript.</li></ul>
-    </div>
+<!-- ============ 10. LAUNCH ============ -->
+<section class="slide" id="launch">
+  <div class="bar"><span class="brand"><span class="logo"><i></i><i></i><i></i><i></i><i></i><i></i></span>Scribeless</span>
+    <span class="nav"><a href="#contents">Contents</a><a href="#problem">1 Problem</a><a href="#users">2 Users</a><a href="#depends">3 Dependencies</a><a class="on" href="#launch">4 Launch</a></span></div>
+  <div class="kicker">4 · Launch plan</div>
+  <h1>Launch plan: start with pilots, then get exam boards to accept it</h1>
+  <div class="steps">
+    <div class="card"><div class="ph">Step 1 · Months 0–3</div><div class="h3">Pilot in schools for the blind</div><ul>
+      <li>Start with 3 schools for the blind, one in each of 3 language states.</li>
+      <li>Use mock tests and class tests only.</li>
+      <li>Native-speaker teachers check the Hindi, Kannada, Tamil and Telugu prompts.</li>
+    </ul><div class="metric">Metric: <b>50 students</b>, <b>200 test papers</b>, word error rate per language.</div></div>
+    <div class="card"><div class="ph">Step 2 · Months 3–6</div><div class="h3">Partner with NGOs</div><ul>
+      <li>National Association for the Blind (NAB).</li>
+      <li>Saksham.</li>
+      <li>Xavier's Resource Centre for the Visually Challenged (XRCVC), Mumbai.</li>
+      <li>They train special educators and reach more schools.</li>
+    </ul><div class="metric">Metric: <b>3 NGO partners</b>, <b>20 schools</b>, student rating of 4/5 or more.</div></div>
+    <div class="card"><div class="ph">Step 3 · Months 6–12</div><div class="h3">State boards and exam centres</div><ul>
+      <li>Give boards the audit log and a test report.</li>
+      <li>Ask one state board to allow Scribeless as a scribe option in a real exam.</li>
+      <li>Set up a pre-load and invigilator checklist for exam centres.</li>
+    </ul><div class="metric">Metric: <b>1 board</b> approval, <b>5 exam centres</b>, zero lost answers.</div></div>
+    <div class="card"><div class="ph">Step 4 · Year 2</div><div class="h3">Grow</div><ul>
+      <li>Universities and their disability cells.</li>
+      <li>Competitive exams that follow the DEPwD scribe rules.</li>
+      <li>More languages: Marathi, Bengali, Gujarati, Malayalam.</li>
+      <li>Partnership with Sarvam AI / Bhashini for Indian speech models.</li>
+    </ul><div class="metric">Metric: <b>10 languages</b>, <b>5,000 students</b>.</div></div>
   </div>
-  <div class="footer"><span>Scribeless</span><span>9 / 12</span></div>
+  <div class="foot"><span class="src">The targets are our own plan, not results. Bhashini is the Government of India language mission.</span><span class="pg">10 / 13</span></div>
 </section>
 
-<!-- 10 Business model -->
-<section class="slide">
-  <div class="kicker">Business model</div>
-  <h1>The core stays free. Institutions pay for support.</h1>
-  <div class="cols">
-    <div class="col">
-      <h2>Free for students</h2>
-      <ul><li>The core app is open source.</li><li>It runs on static hosting, for example GitHub Pages.</li><li>It works offline after the models download.</li><li>Each use costs nothing, because there is no cloud AI.</li></ul>
-    </div>
-    <div class="col">
-      <h2>Paid for institutions</h2>
-      <ul><li>Institutional licences for support and hosting.</li><li>Exam-centre installs with a local server and bundled models.</li><li>One command starts it: docker compose up, then port 3000.</li></ul>
-    </div>
+<!-- ============ 11. LAUNCH: HOW WE REACH AND MEASURE ============ -->
+<section class="slide" id="launch-2">
+  <div class="bar"><span class="brand"><span class="logo"><i></i><i></i><i></i><i></i><i></i><i></i></span>Scribeless</span>
+    <span class="nav"><a href="#contents">Contents</a><a href="#problem">1 Problem</a><a href="#users">2 Users</a><a href="#depends">3 Dependencies</a><a class="on" href="#launch">4 Launch</a></span></div>
+  <div class="kicker">4 · Launch plan</div>
+  <h1>How we reach the first users, and how we measure</h1>
+  <div class="grid3" style="margin-bottom:16px;">
+    <div class="card"><div class="h3">Reach</div><ul class="small">
+      <li>Visit schools for the blind with a laptop and a headset. Run a 20-minute mock test.</li>
+      <li>Train special educators, because they set up the exam.</li>
+      <li>Students tell other students. The app needs no install.</li>
+    </ul></div>
+    <div class="card"><div class="h3">Trust</div><ul class="small">
+      <li>Audio stays on the device. The invigilator sees no cloud use.</li>
+      <li>The audit log shows each heard part and its time.</li>
+      <li>Open-source code: a board can check it.</li>
+    </ul></div>
+    <div class="card"><div class="h3">Money</div><ul class="small">
+      <li>The app stays free for students.</li>
+      <li>Institutions can pay for set-up, training and support.</li>
+      <li>Apply for CSR and government accessibility grants.</li>
+    </ul></div>
   </div>
-  <div class="footer"><span>Scribeless</span><span>10 / 12</span></div>
+  <table>
+    <tr><th style="width:30%">Simple metric</th><th style="width:35%">How we measure it</th><th>Target in the pilot</th></tr>
+    <tr><td><b>Accuracy</b></td><td>Words changed by the student after read-back</td><td>Less than 5 in 100 words</td></tr>
+    <tr><td><b>Independence</b></td><td>Help calls to the invigilator per exam</td><td>Fewer than 2</td></tr>
+    <tr><td><b>Reliability</b></td><td>Exams finished with no lost answer (autosave)</td><td>100%</td></tr>
+    <tr><td><b>Preference</b></td><td>Students who choose Scribeless again over a human scribe</td><td>More than half</td></tr>
+  </table>
+  <div class="foot"><span class="src">The targets are our own plan, not measured results.</span><span class="pg">11 / 13</span></div>
 </section>
 
-<!-- 11 Roadmap -->
-<section class="slide">
-  <div class="kicker">Roadmap</div>
-  <h1>Next steps</h1>
-  <div class="phases">
-    <div class="phase">
-      <h2>Now</h2>
-      <ul><li>Verbatim dictation and read-back.</li><li>Spoken maths to LaTeX.</li><li>Hands-free conversation: voice sign-in, guide, commands. English, Hindi, Kannada, Tamil, Telugu. Multiple choice and true/false.</li><li>High contrast, large text, autosave.</li></ul>
+<!-- ============ 12. TESTED AND LIMITS ============ -->
+<section class="slide" id="tested">
+  <div class="bar"><span class="brand"><span class="logo"><i></i><i></i><i></i><i></i><i></i><i></i></span>Scribeless</span>
+    <span class="nav"><a href="#contents">Contents</a><a href="#problem">1 Problem</a><a href="#users">2 Users</a><a href="#depends">3 Dependencies</a><a href="#launch">4 Launch</a></span></div>
+  <div class="kicker">What is tested, and the limits</div>
+  <h1>What we tested, and what does not work yet</h1>
+  <div class="grid2" style="grid-template-columns: 1.15fr 1fr;">
+    <div>
+      <table>
+        <tr><th style="width:22%">Language</th><th>Test result (clip spoken by an Indian voice)</th></tr>
+        <tr><td><b>English</b></td><td>"My name is Sagar." Correct with the Indian-names prompt (without it: "Saga"). About 0.9 s.</td></tr>
+        <tr><td><b>Hindi</b></td><td>"मेरा नाम सागर है" and a full science sentence exact. 1–3 s.</td></tr>
+        <tr><td><b>Kannada</b></td><td>"ಮುಂದಿನ ಪ್ರಶ್ನೆ" (next question) exact. About 0.6 s.</td></tr>
+        <tr><td><b>Tamil</b></td><td>"என் பெயர் சாகர." About 1 s.</td></tr>
+        <tr><td><b>Telugu</b></td><td>"నా పేరు సాగర్." exact, about 1 s per answer. A 24 s history answer near-exact. No GPU needed.</td></tr>
+      </table>
+      <p class="small muted" style="margin-top:8px;">Also tested: spoken maths to LaTeX rules, voice commands and options, with unit tests (<code>npm test</code>).</p>
     </div>
-    <div class="phase">
-      <h2>Next</h2>
-      <ul><li>Pilots and mock exams.</li><li>Audit log export for examiners.</li><li>Docker image with bundled models.</li></ul>
-    </div>
-    <div class="phase">
-      <h2>Later</h2>
-      <ul><li>More Indian languages (Marathi, Bengali, Malayalam) and AI4Bharat IndicConformer models.</li><li>Native-speaker review of all prompts.</li><li>More maths, for example matrices.</li><li>Chemistry notation.</li></ul>
-    </div>
+    <div class="card"><div class="h3">Limits (prototype)</div><ul class="small">
+      <li>Spoken maths rules work in English only.</li>
+      <li>The team wrote the Indian-language prompts. Native-speaker teachers must review them.</li>
+      <li>Tamil is less accurate without a GPU.</li>
+      <li>Hindi sometimes drops numbers inside a long sentence. Read-back lets the student hear this.</li>
+      <li>First start downloads 250–900 MB.</li>
+      <li>MMS voices are non-commercial.</li>
+      <li>Not yet tested with blind students in a real exam.</li>
+    </ul></div>
   </div>
-  <div class="footer"><span>Scribeless</span><span>11 / 12</span></div>
+  <div class="foot"><span class="src">Source: README, "Transcribe" test table and "Limits (prototype)". Test voices: macOS Rishi (en-IN), Lekha (hi-IN), Soumya (kn-IN), Vani (ta-IN), Geeta (te-IN).</span><span class="pg">12 / 13</span></div>
 </section>
 
-<!-- 12 Close -->
-<section class="slide title-slide">
-  <div class="kicker">Summary</div>
-  <h1 style="font-size:64px;">Scribeless</h1>
-  <p class="tag" style="font-size:28px;">Just talk. Five Indian languages. Verbatim text. Fixed maths rules. Audio stays on the device. No cost for each use. Open source.</p>
-  <div class="links">
-    <p>GitHub: <span class="mono">https://github.com/Nikhil-Nagendra/scribeless</span></p>
-    <p>Live demo: <span class="mono">https://nikhil-nagendra.github.io/scribeless/</span></p>
-    <p style="margin-top:18px;">Team: Nikhil Nagendra</p>
+<!-- ============ 13. LINKS ============ -->
+<section class="slide cover" id="links">
+  <div class="bar"><span class="brand"><span class="logo"><i></i><i></i><i></i><i></i><i></i><i></i></span>Scribeless</span>
+    <span class="nav"><a href="#contents">Contents</a><a href="#problem">1 Problem</a><a href="#users">2 Users</a><a href="#depends">3 Dependencies</a><a href="#launch">4 Launch</a></span></div>
+  <div class="kicker">Try it</div>
+  <h1 style="font-size:44px;max-width:none;">The student speaks, the app writes, the student checks.</h1>
+  <div class="grid3" style="margin-bottom:20px;">
+    <a class="card" href="https://nikhil-nagendra.github.io/scribeless/"><div class="h3">Live app</div><p class="mono small">nikhil-nagendra.github.io/scribeless</p><p class="small muted">Use Chrome or Edge on a laptop. Use a headset.</p></a>
+    <a class="card" href="https://github.com/Nikhil-Nagendra/scribeless"><div class="h3">Source code</div><p class="mono small">github.com/Nikhil-Nagendra/scribeless</p><p class="small muted">Run: <code>docker compose up --build</code>, then open port 3000.</p></a>
+    <a class="card" id="video" href="#video"><div class="h3">Demo video <span class="flag">TODO</span></div><p class="small">Demo video: link added at submission</p><p class="small muted">YouTube.</p></a>
   </div>
-  <div class="footer"><span>Scribeless</span><span>12 / 12</span></div>
+  <p class="small">Team <b>lion-chan</b>. Thank you.</p>
+  <div class="foot"><span class="src">All links in this PDF are clickable. Back to <a href="#contents">Contents</a>.</span><span class="pg">13 / 13</span></div>
 </section>
 
 </body>
