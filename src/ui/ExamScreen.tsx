@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { formatTranscript, latexToSpeech, type Piece } from '../lib/math';
-import { matchCommand, type Command } from '../lib/commands';
+import { formatTranscript } from '../lib/math';
+import { speakPieces, speakQuestion } from './speech';
+import { commandHelpText, matchCommand, type CommandMatch } from '../lib/commands';
+import { takeToText } from '../voice/dictate';
 import { earcons, getStt, recorder, speaker, type Settings } from '../voice/instance';
 import { getAudio, putAudio, type Part, type Session } from '../store/session';
 import { renderMath, renderQuestionHtml } from '../store/export';
@@ -14,15 +16,6 @@ interface Props {
 }
 
 const HOLD_MS = 400;
-
-export function speakPieces(pieces: Piece[]): string {
-  return pieces.map((p) => (p.kind === 'text' ? p.text : latexToSpeech(p.latex))).join(' ');
-}
-
-export function speakQuestion(text: string, spoken?: string): string {
-  if (spoken?.trim()) return spoken;
-  return text.replace(/\$([^$]+)\$/g, (_m, l: string) => latexToSpeech(l));
-}
 
 const uid = () => (crypto.randomUUID ? crypto.randomUUID() : String(Date.now() + Math.random()));
 
@@ -46,7 +39,7 @@ function spokenTime(ms: number) {
 }
 
 export function ExamScreen({ session, settings, update, onFinish, announce }: Props) {
-  const [recording, setRecording] = useState(false);
+  const [recording, setRecording] = useState<null | 'answer' | 'command'>(null);
   const [level, setLevel] = useState(0);
   const [busy, setBusy] = useState(0);
   const [now, setNow] = useState(Date.now());
@@ -55,6 +48,7 @@ export function ExamScreen({ session, settings, update, onFinish, announce }: Pr
   sref.current = session;
   const downAt = useRef(0);
   const holding = useRef(false);
+  const takeKind = useRef<null | 'answer' | 'command'>(null);
   const lastPart = useRef<Part | null>(null);
   const warned = useRef(new Set<number>());
   const rootRef = useRef<HTMLDivElement>(null);
@@ -173,21 +167,38 @@ export function ExamScreen({ session, settings, update, onFinish, announce }: Pr
 
   const help = () =>
     void announce(
-      'Keys. Hold space and speak, then release. Or tap space to start, and tap again to stop. ' +
-        'R reads your answer. L reads the last part. Q reads the question. ' +
-        'M changes between text mode and maths mode. U removes the last part. Y puts it back. ' +
-        'A plays your last recording. N goes to the next question. P goes to the previous question. ' +
-        'T tells the time left. Escape stops the voice. E finishes the exam. H is help.',
+      'Hold the space bar and speak your answer. Release to stop. ' +
+        'Hold the control key and speak a command. Release to stop. ' +
+        commandHelpText() +
+        ' You can also use keys: Q question, R answer, N next, P previous, U undo, M maths mode, T time, Escape stop, E end exam.',
       true,
     );
 
-  const runCommand = (c: Command) => {
-    switch (c) {
+  const askFinish = () => {
+    setConfirmFinish(true);
+    void announce('Do you want to end the exam? Hold control and say "yes" to end it, or "no" to go back. You can also press E again.', true);
+  };
+
+  const runCommand = (c: CommandMatch) => {
+    // A pending "end exam" question takes only yes or no.
+    if (confirmFinish) {
+      setConfirmFinish(false);
+      if (c.command === 'yes' || c.command === 'finish') return onFinish();
+      void announce('The exam continues.', true);
+      if (c.command === 'no') return;
+    }
+    switch (c.command) {
       case 'read-answer': return readAnswer();
       case 'read-last': return readLast();
       case 'read-question': return readQuestion();
       case 'next': return go(1);
       case 'previous': return go(-1);
+      case 'goto': {
+        const n = (c.n ?? 0) - 1;
+        if (n < 0 || n >= sref.current.exam.questions.length) return void announce(`There is no question ${c.n}.`, true);
+        if (n === sref.current.current) return readQuestion();
+        return go(n - sref.current.current);
+      }
       case 'undo': return undo();
       case 'redo': return redo();
       case 'math-mode': return setMode('math');
@@ -195,26 +206,63 @@ export function ExamScreen({ session, settings, update, onFinish, announce }: Pr
       case 'time': return void announce(spokenTime(timeLeft(sref.current, Date.now())), true);
       case 'help': return help();
       case 'play-audio': return void playAudio();
+      case 'finish': return askFinish();
+      case 'stop': return speaker.stop();
+      case 'yes':
+      case 'no':
+        return void announce('There is no question to answer now.', true);
     }
   };
 
-  const startTake = async () => {
+  /** Start a take. "answer" goes into the answer. "command" is a voice command. */
+  const startTake = async (kind: 'answer' | 'command') => {
     if (recorder.recording) return;
     speaker.stop();
     audioEl.current?.pause();
     try {
       await recorder.start();
-      earcons.start();
-      setRecording(true);
+      takeKind.current = kind;
+      if (kind === 'command') earcons.command();
+      else earcons.start();
+      setRecording(kind);
     } catch {
       earcons.error();
       void announce('The microphone did not start. Check microphone access.', true);
     }
   };
 
+  const stopCommand = async (cancel = false) => {
+    if (!recorder.recording || takeKind.current !== 'command') return;
+    takeKind.current = null;
+    setRecording(null);
+    setLevel(0);
+    const rec = await recorder.stop();
+    if (cancel) return;
+    earcons.stop();
+    setBusy((b) => b + 1);
+    try {
+      const r = await takeToText(rec);
+      if (!r) return void announce('I heard no command.', true);
+      const cmd = matchCommand(r.text);
+      update((x) => ({
+        ...x,
+        log: [...x.log, { t: Date.now(), action: 'voice-command', q: x.exam.questions[x.current].id, detail: `${cmd ? cmd.command : 'unknown'}: ${r.text}` }],
+      }));
+      if (!cmd) return void announce(`I did not understand the command: ${r.text}. Hold control and say "help" for the list.`, true);
+      runCommand(cmd);
+    } catch {
+      earcons.error();
+      void announce('Speech-to-text failed. Try the command again.', true);
+    } finally {
+      setBusy((b) => b - 1);
+    }
+  };
+
   const stopTake = async () => {
     if (!recorder.recording) return;
-    setRecording(false);
+    if (takeKind.current === 'command') return stopCommand();
+    takeKind.current = null;
+    setRecording(null);
     setLevel(0);
     const rec = await recorder.stop();
     earcons.stop();
@@ -248,28 +296,18 @@ export function ExamScreen({ session, settings, update, onFinish, announce }: Pr
     update((x) => ({ ...x, answers: { ...x.answers, [qid]: [...(x.answers[qid] ?? []), part] } }));
     setBusy((b) => b + 1);
     try {
-      const { text, ms } = await stt.transcribe(rec.pcm16k);
-      const clean = text.replace(/\[[^\]]*\]|\([^)]*(music|silence|blank|noise)[^)]*\)/gi, '').trim();
-      if (!clean || !/[\p{L}\p{N}]/u.test(clean)) {
+      // Space takes are always answers. They are never read as commands.
+      const r = await takeToText(rec);
+      if (!r) {
         update((x) => ({ ...x, answers: { ...x.answers, [qid]: (x.answers[qid] ?? []).filter((y) => y.id !== part.id) } }));
         void announce('I could not hear any words. Nothing was written. Try again.', true);
         return;
       }
-      const cmd = settings.voiceCommands ? matchCommand(clean) : null;
-      if (cmd) {
-        update((x) => ({
-          ...x,
-          answers: { ...x.answers, [qid]: (x.answers[qid] ?? []).filter((y) => y.id !== part.id) },
-          log: [...x.log, { t: Date.now(), action: 'voice-command', q: qid, detail: `${cmd}: ${clean}` }],
-        }));
-        runCommand(cmd);
-        return;
-      }
-      const f = formatTranscript(clean, mode);
-      const done: Partial<Part> = { status: 'done', raw: clean, pieces: f.pieces, plain: f.plain, latex: f.latex, warnings: f.warnings, sttMs: ms };
+      const f = formatTranscript(r.text, mode);
+      const done: Partial<Part> = { status: 'done', raw: r.text, pieces: f.pieces, plain: f.plain, latex: f.latex, warnings: f.warnings, sttMs: r.ms };
       patch(done);
       lastPart.current = { ...part, ...done };
-      update((x) => ({ ...x, log: [...x.log, { t: Date.now(), action: 'write', q: qid, detail: clean }] }));
+      update((x) => ({ ...x, log: [...x.log, { t: Date.now(), action: 'write', q: qid, detail: r.text }] }));
       if (settings.readBackEach && !recorder.recording) void announce(`Written. ${speakPieces(f.pieces)}`, true);
       else earcons.saved();
     } catch (e) {
@@ -282,20 +320,28 @@ export function ExamScreen({ session, settings, update, onFinish, announce }: Pr
   };
 
   const finish = () => {
-    if (!confirmFinish) {
-      setConfirmFinish(true);
-      void announce('Do you want to finish the exam? Press E again to finish. Press any other key to go back.', true);
-      return;
-    }
+    if (!confirmFinish) return askFinish();
     onFinish();
   };
 
   // Keyboard control.
+  // Space: hold to speak an answer. Control: hold to speak a command.
   useEffect(() => {
     const isField = (t: EventTarget | null) =>
       t instanceof HTMLElement && (t.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName));
     const onDown = (e: KeyboardEvent) => {
-      if (isField(e.target) || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (isField(e.target)) return;
+      if (e.key === 'Control') {
+        if (e.repeat || e.altKey || e.metaKey || e.shiftKey) return;
+        if (recorder.recording) return;
+        void startTake('command');
+        return;
+      }
+      // Control plus another key is a browser shortcut (for example Ctrl+R). Cancel the command take.
+      if (e.ctrlKey || e.metaKey || e.altKey) {
+        if (takeKind.current === 'command') void stopCommand(true);
+        return;
+      }
       if (e.code === 'Space') {
         e.preventDefault();
         if (e.repeat) return;
@@ -305,7 +351,7 @@ export function ExamScreen({ session, settings, update, onFinish, announce }: Pr
         } else {
           downAt.current = Date.now();
           holding.current = true;
-          void startTake();
+          void startTake('answer');
         }
         return;
       }
@@ -340,16 +386,27 @@ export function ExamScreen({ session, settings, update, onFinish, announce }: Pr
       }
     };
     const onUp = (e: KeyboardEvent) => {
-      if (e.code !== 'Space' || isField(e.target)) return;
+      if (isField(e.target)) return;
+      if (e.key === 'Control') {
+        if (takeKind.current === 'command') void stopCommand();
+        return;
+      }
+      if (e.code !== 'Space') return;
       e.preventDefault();
-      if (holding.current && recorder.recording && Date.now() - downAt.current > HOLD_MS) void stopTake();
+      if (holding.current && takeKind.current === 'answer' && Date.now() - downAt.current > HOLD_MS) void stopTake();
       holding.current = false;
+    };
+    // If the window loses focus while a key is held, stop the take so it does not run forever.
+    const onBlur = () => {
+      if (takeKind.current === 'command') void stopCommand(true);
     };
     window.addEventListener('keydown', onDown);
     window.addEventListener('keyup', onUp);
+    window.addEventListener('blur', onBlur);
     return () => {
       window.removeEventListener('keydown', onDown);
       window.removeEventListener('keyup', onUp);
+      window.removeEventListener('blur', onBlur);
     };
   });
 
@@ -362,7 +419,7 @@ export function ExamScreen({ session, settings, update, onFinish, announce }: Pr
       tabIndex={-1}
       role="application"
       aria-roledescription="voice exam"
-      aria-label="Exam. Hold space to speak. Press H for help."
+      aria-label="Exam. Hold space to speak an answer. Hold control to speak a command. Press H for help."
     >
       <header className="bar">
         <div>
@@ -403,13 +460,22 @@ export function ExamScreen({ session, settings, update, onFinish, announce }: Pr
 
       <section className="controls" aria-label="Dictation">
         <button
-          className={`mic ${recording ? 'on' : ''}`}
-          onPointerDown={() => void (recording ? stopTake() : startTake())}
-          aria-pressed={recording}
-          aria-label={recording ? 'Stop recording' : 'Start recording'}
+          className={`mic ${recording === 'answer' ? 'on' : ''}`}
+          onPointerDown={() => void (recording ? stopTake() : startTake('answer'))}
+          aria-pressed={recording === 'answer'}
+          aria-label={recording === 'answer' ? 'Stop answer recording' : 'Start answer recording'}
         >
-          <span className="dot" style={{ transform: `scale(${1 + level * 0.6})` }} />
-          {recording ? 'Listening… (space to stop)' : 'Hold space to speak'}
+          <span className="dot" style={{ transform: `scale(${recording === 'answer' ? 1 + level * 0.6 : 1})` }} />
+          {recording === 'answer' ? 'Listening to your answer…' : 'Hold Space: answer'}
+        </button>
+        <button
+          className={`mic cmd ${recording === 'command' ? 'on' : ''}`}
+          onPointerDown={() => void (recording ? stopTake() : startTake('command'))}
+          aria-pressed={recording === 'command'}
+          aria-label={recording === 'command' ? 'Stop command recording' : 'Start command recording'}
+        >
+          <span className="dot" style={{ transform: `scale(${recording === 'command' ? 1 + level * 0.6 : 1})` }} />
+          {recording === 'command' ? 'Listening for a command…' : 'Hold Ctrl: command'}
         </button>
         <div className="modes" role="radiogroup" aria-label="Input mode">
           <button role="radio" aria-checked={session.mode === 'text'} onClick={() => setMode('text')}>
@@ -420,7 +486,7 @@ export function ExamScreen({ session, settings, update, onFinish, announce }: Pr
           </button>
         </div>
         <div className="status" aria-hidden="true">
-          {busy > 0 ? 'Writing…' : recording ? 'Recording' : 'Ready'}
+          {busy > 0 ? 'Working…' : recording === 'command' ? 'Command' : recording ? 'Recording' : 'Ready'}
         </div>
       </section>
 
@@ -483,7 +549,7 @@ export function ExamScreen({ session, settings, update, onFinish, announce }: Pr
         <button onClick={() => go(1)}>N · Next</button>
         <button onClick={help}>H · Help</button>
         <button className="danger" onClick={finish}>
-          {confirmFinish ? 'E · Confirm finish' : 'E · Finish exam'}
+          {confirmFinish ? 'E · Confirm end exam' : 'E · End exam'}
         </button>
       </section>
     </div>

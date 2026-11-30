@@ -4,12 +4,13 @@ import { parseExam, type Exam } from '../exam/types';
 import { STT_MODELS, type SttModelId } from '../voice/types';
 import { KOKORO_VOICES, getStt, hasWebGpu, recorder, speaker, type Settings } from '../voice/instance';
 import type { Progress } from '../voice/engine';
+import { VoiceForm } from './VoiceForm';
 
 interface Props {
   settings: Settings;
   onSettings: (s: Settings) => void;
   onStart: (exam: Exam, student: { name: string; candidate: string }) => void;
-  announce: (msg: string, speak?: boolean) => void;
+  announce: (msg: string, speak?: boolean) => Promise<void>;
 }
 
 const pct = (p: Progress | null) => (p && p.total ? Math.min(100, Math.round((p.loaded / p.total) * 100)) : 0);
@@ -39,7 +40,7 @@ export function Setup({ settings, onSettings, onStart, announce }: Props) {
   async function loadAll() {
     setState('loading');
     setError('');
-    announce('Loading the voice models. This can take a minute the first time. After that, they load from this device.', true);
+    void announce('Loading the voice models. This can take a minute the first time. After that, they load from this device.', true);
     try {
       try {
         await recorder.init();
@@ -52,9 +53,9 @@ export function Setup({ settings, onSettings, onStart, announce }: Props) {
       stt.onProgress = (p) => {
         setSttP(p);
         const now = Date.now();
-        if (now - lastSpoken.current > 15000 && p.total) {
+        if (now - lastSpoken.current > 20000 && p.total) {
           lastSpoken.current = now;
-          announce(`Speech model ${pct(p)} percent loaded.`, false);
+          void announce(`Loading. ${pct(p)} percent.`, true);
         }
       };
       speaker.onProgress = setTtsP;
@@ -64,18 +65,18 @@ export function Setup({ settings, onSettings, onStart, announce }: Props) {
         tasks.push(
           speaker.loadKokoro(settings.preferGpu).catch(() => {
             speaker.engine = 'system';
-            announce('The natural voice did not load. The app uses the system voice.', false);
+            void announce('The natural voice did not load. The app uses the system voice.', false);
           }),
         );
       }
       await Promise.all(tasks);
       setState('ready');
-      announce(`Ready. Speech model runs on ${stt.device === 'webgpu' ? 'the graphics card' : 'the processor'}. Press Start exam.`, true);
+      void announce(`The voice is ready. Speech model runs on ${stt.device === 'webgpu' ? 'the graphics card' : 'the processor'}.`, false);
     } catch (e) {
       setState('error');
       const msg = (e as Error).message || String(e);
       setError(msg);
-      announce(`Error. ${msg}`, true);
+      void announce(`Error. ${msg} Press Enter to try again.`, true);
     }
   }
 
@@ -89,7 +90,7 @@ export function Setup({ settings, onSettings, onStart, announce }: Props) {
     try {
       const ex = parseExam(JSON.parse(await f.text()));
       setExam(ex);
-      announce(`Exam loaded: ${ex.title}. ${ex.questions.length} questions.`, true);
+      void announce(`Exam loaded: ${ex.title}. ${ex.questions.length} questions.`, true);
     } catch (e) {
       setExamError((e as Error).message);
     }
@@ -103,6 +104,10 @@ export function Setup({ settings, onSettings, onStart, announce }: Props) {
       <p className="lead">
         Write your exam by voice. You speak. The app writes your exact words and reads them back. Spoken maths becomes LaTeX by fixed rules.
         Your audio stays on this device.
+      </p>
+      <p className="lead">
+        <strong>Student:</strong> press <kbd>Enter</kbd>. The app then talks you through sign-in and a short guide. <strong>Helper:</strong> you can
+        change the options below first.
       </p>
 
       <section aria-labelledby="who">
@@ -184,10 +189,6 @@ export function Setup({ settings, onSettings, onStart, announce }: Props) {
             Read back each part after I speak
           </label>
           <label className="check">
-            <input type="checkbox" checked={settings.voiceCommands} onChange={(e) => set('voiceCommands', e.target.checked)} />
-            Voice commands (for example, say only "next question")
-          </label>
-          <label className="check">
             <input type="checkbox" checked={settings.largeText} onChange={(e) => set('largeText', e.target.checked)} />
             Large text
           </label>
@@ -196,10 +197,10 @@ export function Setup({ settings, onSettings, onStart, announce }: Props) {
       </section>
 
       <section aria-labelledby="go">
-        <h2 id="go">4. Start</h2>
+        <h2 id="go">4. Start and voice sign-in</h2>
         {state !== 'ready' && (
-          <button className="primary" onClick={loadAll} disabled={state === 'loading'}>
-            {state === 'loading' ? 'Loading…' : 'Load voice models'}
+          <button className="primary big" autoFocus onClick={loadAll} disabled={state === 'loading'}>
+            {state === 'loading' ? 'Loading…' : 'Start: press Enter to load the voice'}
           </button>
         )}
         {state === 'loading' && (
@@ -223,9 +224,15 @@ export function Setup({ settings, onSettings, onStart, announce }: Props) {
           </p>
         )}
         {state === 'ready' && (
-          <button className="primary" autoFocus onClick={() => onStart(exam, { name: name.trim(), candidate: candidate.trim() })}>
-            Start exam
-          </button>
+          <VoiceForm
+            name={name}
+            candidate={candidate}
+            setName={setName}
+            setCandidate={setCandidate}
+            examTitle={exam.title}
+            announce={announce}
+            onDone={() => onStart(exam, { name: name.trim(), candidate: candidate.trim() })}
+          />
         )}
       </section>
     </main>

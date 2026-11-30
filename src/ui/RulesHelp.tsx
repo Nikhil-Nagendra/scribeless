@@ -1,5 +1,5 @@
 import { MATH_RULES } from '../lib/math';
-import { COMMAND_PHRASES } from '../lib/commands';
+import { COMMANDS } from '../lib/commands';
 
 export function RulesHelp() {
   return (
@@ -29,9 +29,18 @@ export function RulesHelp() {
           ))}
         </tbody>
       </table>
-      <h3>Voice commands</h3>
-      <p>Say only the command, with nothing else. Then the app does the action and writes nothing.</p>
-      <p>{COMMAND_PHRASES.map((c) => `"${c}"`).join(', ')}</p>
+      <h3>Voice commands (hold Ctrl)</h3>
+      <p>Hold the Ctrl key, say the command, then release. Commands are never written in the answer. Answers (hold Space) are never read as commands.</p>
+      <table>
+        <tbody>
+          {COMMANDS.map((c) => (
+            <tr key={c.command}>
+              <th scope="row">“{c.say}”</th>
+              <td>{c.does}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </section>
   );
 }

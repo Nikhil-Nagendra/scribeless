@@ -53,25 +53,47 @@ npm test
 
 ## Use it in an exam
 
-| Key | Action |
+### Start (no sighted help needed)
+
+1. Open the app. The **Start** button has focus. Press **Enter**. The app loads the voice and tells you the progress.
+2. **Voice sign-in.** The app asks your name and your candidate number. Hold **Space** and answer. Press **Enter** to accept. Press **Backspace** to go back. A helper can also type in the fields.
+3. **Guide.** A short spoken guide (8 steps, about 2 minutes) tells you how to use the app. It has a practice answer and a practice command. Nothing in the practice is saved. Press **S** to skip it.
+4. Press **Enter** to start the exam. The timer starts. The app reads question 1.
+
+### Two keys, two jobs
+
+| Hold | Job | Tone |
+| --- | --- | --- |
+| **Space** | Speak your **answer**. The app writes it word for word and reads it back. Answer takes are never read as commands. | rising |
+| **Ctrl** | Speak a **command** (navigation and system). Commands are never written in the answer. | low |
+
+Tap Space (press and release fast) to start a long answer. Tap Space again to stop.
+
+### Voice commands (hold Ctrl)
+
+| Say | Action |
 | --- | --- |
-| Hold **Space** | Speak. Release to stop. Or tap Space to start, and tap again to stop. |
-| **M** | Change between text mode and maths mode. |
-| **R** | Read the full answer. |
-| **L** | Read the last part. |
-| **Q** | Read the question. |
-| **U** / **Y** | Remove the last part / put it back. |
-| **A** | Play the last recording. |
-| **N** / **P** | Next / previous question. |
-| **T** | Time left. |
-| **Esc** | Stop the voice. |
-| **H** | Help. |
-| **E** | Finish the exam (press two times). |
+| "read question" | Reads the question again. |
+| "read answer" | Reads your full answer. |
+| "read last" | Reads the last part. |
+| "next question" / "previous question" | Moves between questions. |
+| "go to question 3" | Goes to that question. |
+| "undo" / "put back" | Removes the last part / restores it. |
+| "maths mode" / "text mode" | Changes the input mode. |
+| "play recording" | Plays your last recording. |
+| "time left" | Tells the time left. |
+| "stop" | Stops the voice. |
+| "help" | Tells the commands. |
+| "end exam" | Asks you to confirm. Hold Ctrl and say "yes" to end, or "no" to go back. |
 
-**Text mode:** say "math" before maths and "end math" after it. Say "equation" … "end equation" for display maths.
+The command rules are fixed keyword rules ([src/lib/commands.ts](src/lib/commands.ts)). They accept common Whisper errors, for example "and exam" for "end exam".
+
+### Keys (backup)
+
+Q question · R answer · L last part · N next · P previous · U undo · Y put back · M maths mode · A play recording · T time · Esc stop voice · H help · E end exam (press two times).
+
+**Text mode:** say "math" before maths and "end math" after it. Say "equation" … "end equation" for display maths. A single "math" in a sentence, with no "end math", stays a normal word.
 **Maths mode:** all that you say is maths.
-
-**Voice commands:** say only the command, for example "next question" or "read back". If the full part matches a command, the app does the action and writes nothing. You can turn this off.
 
 ### Spoken maths examples
 
@@ -117,10 +139,11 @@ See [SECURITY.md](SECURITY.md).
 
 ```
 src/lib/math/      fixed rules: spoken maths to LaTeX, and LaTeX to speech (with tests)
-src/lib/commands.ts voice commands (whole-part match only)
+src/lib/commands.ts voice commands (Ctrl takes, fixed keyword rules)
+src/lib/fields.ts   clean spoken name and candidate number (sign-in only)
 src/voice/         recorder, Whisper worker, Kokoro worker, earcons
 src/store/         session autosave, audio storage (IndexedDB), export
-src/ui/            setup, exam and finish screens
+src/ui/            setup + voice sign-in, guide, exam and finish screens
 deploy/nginx.conf  web server with security headers
 docs/              pitch deck
 ```

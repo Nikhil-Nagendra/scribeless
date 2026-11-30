@@ -1,18 +1,60 @@
 import { describe, expect, it } from 'vitest';
 import { matchCommand } from './commands';
+import { cleanCandidate, cleanName } from './fields';
 import { parseExam } from '../exam/types';
 import { SAMPLE_EXAM } from '../exam/sample';
 import { trimSilence, encodeWav } from '../voice/recorder';
 
-describe('voice commands', () => {
-  it('matches a whole take only', () => {
-    expect(matchCommand('Next question.')).toBe('next');
-    expect(matchCommand('  read back! ')).toBe('read-answer');
-    expect(matchCommand('Scribe, undo.')).toBe('undo');
-    expect(matchCommand('Math mode')).toBe('math-mode');
-    expect(matchCommand('The next question is hard.')).toBeNull();
-    expect(matchCommand('I want to undo the change in the equation')).toBeNull();
-    expect(matchCommand('')).toBeNull();
+describe('voice commands (Ctrl takes)', () => {
+  const c = (t: string) => matchCommand(t)?.command ?? null;
+  it('matches command phrases and Whisper variants', () => {
+    expect(c('Next question.')).toBe('next');
+    expect(c('Next.')).toBe('next');
+    expect(c('Previous question')).toBe('previous');
+    expect(c('Go back.')).toBe('previous');
+    expect(c('Read the question again, please.')).toBe('read-question');
+    expect(c('Repeat question')).toBe('read-question');
+    expect(c('Read back.')).toBe('read-answer');
+    expect(c('Read my answer')).toBe('read-answer');
+    expect(c('Read last part')).toBe('read-last');
+    expect(c('Undo.')).toBe('undo');
+    expect(c('Delete that')).toBe('undo');
+    expect(c('Put it back')).toBe('redo');
+    expect(c('Maths mode')).toBe('math-mode');
+    expect(c('Text mode.')).toBe('text-mode');
+    expect(c('How much time is left?')).toBe('time');
+    expect(c('Help')).toBe('help');
+    expect(c('Play my recording')).toBe('play-audio');
+    expect(c('End exam.')).toBe('finish');
+    expect(c('Finish the test')).toBe('finish');
+    expect(c('And exam.')).toBe('finish');
+    expect(c('Stop the exam')).toBe('finish');
+    expect(c('Yes.')).toBe('yes');
+    expect(c('No')).toBe('no');
+    expect(c('Stop.')).toBe('stop');
+  });
+  it('reads question numbers', () => {
+    expect(matchCommand('Go to question 3')).toEqual({ command: 'goto', n: 3 });
+    expect(matchCommand('Go to question five.')).toEqual({ command: 'goto', n: 5 });
+    expect(matchCommand('Question two')).toEqual({ command: 'goto', n: 2 });
+  });
+  it('returns null for words that are not commands', () => {
+    expect(c('The sky is blue')).toBeNull();
+    expect(c('')).toBeNull();
+  });
+});
+
+describe('form fields', () => {
+  it('cleans a spoken name', () => {
+    expect(cleanName('My name is Asha Rao.')).toBe('Asha Rao');
+    expect(cleanName("I'm John Smith")).toBe('John Smith');
+    expect(cleanName('Priya.')).toBe('Priya');
+  });
+  it('cleans a spoken candidate number', () => {
+    expect(cleanCandidate('One two three four.')).toBe('1234');
+    expect(cleanCandidate('My candidate number is 5 6 7 8')).toBe('5678');
+    expect(cleanCandidate('A B double seven nine')).toBe('AB779');
+    expect(cleanCandidate('2023-CS-14')).toBe('2023CS14');
   });
 });
 

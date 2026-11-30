@@ -3,6 +3,7 @@ import { Setup } from './ui/Setup';
 import { ExamScreen } from './ui/ExamScreen';
 import { Finish } from './ui/Finish';
 import { RulesHelp } from './ui/RulesHelp';
+import { Guide } from './ui/Guide';
 import { loadSettings, saveSettings, speaker, getStt, type Settings } from './voice/instance';
 import { clearAudio, loadSession, newSession, saveSession, type Session } from './store/session';
 import type { Exam } from './exam/types';
@@ -10,7 +11,8 @@ import type { Exam } from './exam/types';
 export default function App() {
   const [settings, setSettings] = useState<Settings>(loadSettings);
   const [session, setSession] = useState<Session | null>(loadSession);
-  const [phase, setPhase] = useState<'setup' | 'exam' | 'finish'>('setup');
+  const [phase, setPhase] = useState<'setup' | 'guide' | 'exam' | 'finish'>('setup');
+  const [pending, setPending] = useState<{ exam: Exam; student: Session['student'] } | null>(null);
   const [live, setLive] = useState('');
   const [showRules, setShowRules] = useState(false);
   const settingsRef = useRef(settings);
@@ -34,8 +36,16 @@ export default function App() {
 
   const update = useCallback((fn: (s: Session) => Session) => setSession((s) => (s ? fn(s) : s)), []);
 
+  // Sign-in is done. Show the guide. The exam (and its timer) starts after the guide.
   const start = (exam: Exam, student: Session['student']) => {
-    setSession(newSession(exam, student));
+    setPending({ exam, student });
+    setPhase('guide');
+  };
+
+  const beginExam = () => {
+    if (!pending) return;
+    setSession(newSession(pending.exam, pending.student));
+    setPending(null);
     setPhase('exam');
   };
 
@@ -86,6 +96,7 @@ export default function App() {
             {showRules && <RulesHelp />}
           </>
         )}
+        {phase === 'guide' && pending && <Guide exam={pending.exam} announce={announce} onStart={beginExam} />}
         {phase === 'exam' && session && (
           <ExamScreen
             session={session}

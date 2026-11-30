@@ -358,3 +358,73 @@ dd {
     color: #000;
   }
 }
+
+/* Voice sign-in, guide, command button */
+button.big {
+  font-size: 1.3rem;
+  padding: 1rem 1.5rem;
+  width: 100%;
+}
+kbd {
+  border: 1px solid var(--line);
+  border-bottom-width: 3px;
+  border-radius: 6px;
+  padding: 0 0.35rem;
+  font: inherit;
+  font-size: 0.9em;
+}
+.voiceform {
+  border: 3px solid var(--accent);
+  border-radius: 14px;
+  padding: 0.5rem 1.25rem;
+  margin-top: 1rem;
+}
+.voiceform:focus {
+  outline: 4px solid var(--focus);
+}
+.steps li[aria-current='step'] {
+  font-weight: 700;
+}
+.steps li[aria-current='step']::marker {
+  color: var(--accent);
+}
+.mic.cmd {
+  flex: 1 1 14rem;
+}
+.mic.cmd.on {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.mic.cmd.on .dot {
+  background: var(--accent);
+}
+.guide {
+  max-width: 46rem;
+  margin: 1rem auto;
+}
+.guide:focus {
+  outline: none;
+}
+.guide h1 {
+  font-size: 1.8rem;
+}
+.gtext {
+  font-size: 1.25rem;
+  line-height: 1.7;
+}
+.practice {
+  border: 2px dashed var(--line);
+  border-radius: 14px;
+  padding: 0.5rem 1.25rem;
+  margin: 1rem 0;
+}
+.cmdtable {
+  border-collapse: collapse;
+  width: 100%;
+}
+.cmdtable th,
+.cmdtable td {
+  text-align: left;
+  border-bottom: 1px solid var(--line);
+  padding: 0.3rem 0.5rem;
+}

@@ -228,6 +228,10 @@ export class Earcons {
   stop() {
     this.tone([990, 660]);
   }
+  /** Lower two-tone sound: the app listens for a command, not an answer. */
+  command() {
+    this.tone([440, 440], 0.07);
+  }
   error() {
     this.tone([300, 220], 0.15);
   }

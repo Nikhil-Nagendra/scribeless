@@ -19,7 +19,6 @@ export interface Settings {
   voice: string;
   rate: number;
   readBackEach: boolean;
-  voiceCommands: boolean;
   largeText: boolean;
 }
 
@@ -46,7 +45,6 @@ export function defaultSettings(): Settings {
     voice: 'af_heart',
     rate: 1,
     readBackEach: true,
-    voiceCommands: true,
     largeText: false,
   };
 }
