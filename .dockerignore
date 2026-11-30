@@ -1,0 +1,10 @@
+node_modules
+dist
+.git
+docs
+*.log
+.env
+public/__test
+public/ort
+.claude
+.tmp
