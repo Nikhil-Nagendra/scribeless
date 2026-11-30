@@ -600,8 +600,8 @@ button.link {
   border: 1px solid var(--line);
   border-radius: var(--r-pill);
   color: var(--accent);
-  text-decoration: underline;
-  text-underline-offset: 3px;
+  font-weight: 600;
+  text-decoration: none;
 }
 button.big {
   width: 100%;
@@ -1365,14 +1365,6 @@ kbd {
   .setup-cols {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   }
-  /* Voice settings stay in view while the helper scrolls the main steps. */
-  .col-side {
-    position: sticky;
-    top: var(--s4);
-    max-height: calc(100vh - 2 * var(--s4));
-    overflow-y: auto;
-    border-radius: var(--r-xl, 18px);
-  }
 }
 @media (min-width: 1500px) {
   .setup-cols {
@@ -1411,4 +1403,9 @@ kbd {
 }
 .rulegrid.cmds {
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 18rem), 1fr));
+}
+
+/* The maths-rules toggle sits clear of the cards above it. */
+#main > p.center {
+  margin: var(--s5) 0;
 }
