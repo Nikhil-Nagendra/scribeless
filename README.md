@@ -23,7 +23,7 @@ Open http://localhost:3000. The app needs no secret keys and no `.env` file.
 ### With Node.js 20 or later
 
 ```bash
-npm ci
+npm ci --ignore-scripts
 npm run dev
 ```
 

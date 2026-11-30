@@ -19,12 +19,12 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm
-      - run: npm ci --no-audit --no-fund
+      - run: npm ci --no-audit --no-fund --ignore-scripts
       - run: npm test
       - run: npm run build
         env:
@@ -33,6 +33,21 @@ jobs:
         if: github.event_name != 'pull_request'
         with:
           path: dist
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Build and start with docker compose
+        run: docker compose up --build -d
+      - name: Check the app answers on port 3000
+        run: |
+          for i in $(seq 1 30); do curl -fsS http://localhost:3000/healthz && break; sleep 2; done
+          curl -fsS http://localhost:3000/ | grep -q "Scribeless"
+          curl -fsSI http://localhost:3000/ | grep -qi "content-security-policy"
+          curl -fsSI http://localhost:3000/ort/ort-wasm-simd-threaded.jsep.mjs | grep -qi "javascript"
+      - if: always()
+        run: docker compose logs && docker compose down
 
   deploy:
     if: github.event_name != 'pull_request'
