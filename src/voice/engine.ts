@@ -363,7 +363,12 @@ export class Speaker {
     return done;
   }
 
-  private sayEnglish(text: string): Promise<void> {
+  private async sayEnglish(text: string): Promise<void> {
+    // Wait for the Kokoro voice (female) instead of a system voice, so the voice never changes.
+    // It preloads when the page opens, so this wait is usually short.
+    if (this.engine === 'kokoro' && !this.kokoroReady && this.kokoroLoading) {
+      await Promise.race([this.kokoroLoading.catch(() => undefined), new Promise((r) => setTimeout(r, 30000))]);
+    }
     return this.sayOnce((id) => {
       this.currentText = text;
       if (this.engine === 'kokoro' && this.kokoroReady && this.worker) {

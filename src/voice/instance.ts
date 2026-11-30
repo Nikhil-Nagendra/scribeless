@@ -58,7 +58,7 @@ export function defaultSettings(): Settings {
     sttModels: {},
     preferGpu: true,
     // Kokoro is fast on a GPU. On the processor it is slow, so use the system voice (it can be Indian English).
-    ttsEngine: hasWebGpu() ? 'kokoro' : 'system',
+    ttsEngine: 'kokoro',
     indicVoice: 'auto',
     sttEngine: 'local',
     sarvamKey: '',
