@@ -92,12 +92,10 @@ export function Setup({ settings, onSettings, onStart, announce }: Props) {
     live.settings = settings;
     speaker.lang = settings.lang;
     try {
-      // Only the microphone must be ready. The conversation starts now; models finish loading while it speaks.
-      try {
-        await recorder.init();
-      } catch {
-        throw new Error('The microphone is not available. Allow microphone access for this page, then try again.');
-      }
+      // Do not wait for anything. Ask for the microphone now (inside the click), and go to the conversation at once.
+      // A Bluetooth headset can take seconds to open. That happens while the welcome plays.
+      // If the microphone fails, the conversation screen says so.
+      recorder.init().catch(() => undefined);
       onStart(exam, { name: name.trim(), candidate: candidate.trim() });
     } catch (e) {
       setState('error');

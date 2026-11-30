@@ -101,8 +101,19 @@ export class Recorder {
   }
 
   /** Ask for the microphone once. Keep it open so recording starts with no delay. */
-  async init(): Promise<void> {
-    if (this.ctx) return;
+  private opening: Promise<void> | null = null;
+
+  /** Open the microphone once. Calls at the same time share one open. */
+  init(): Promise<void> {
+    if (this.ctx) return Promise.resolve();
+    this.opening ??= this.open().catch((e) => {
+      this.opening = null;
+      throw e;
+    });
+    return this.opening;
+  }
+
+  private async open(): Promise<void> {
     this.stream = await navigator.mediaDevices.getUserMedia({
       audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true },
     });

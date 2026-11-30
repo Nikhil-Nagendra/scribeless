@@ -216,7 +216,8 @@ export function Talk({ exam, settings, onSettings, student, onDone }: Props) {
     const timer = setTimeout(() =>
       run().catch((e) => {
         console.error(e);
-        void say(t(L(), 'sttFailed'));
+        const msg = String((e as Error)?.message ?? e);
+        void say(/microphone/i.test(msg) ? msg : t(L(), 'sttFailed'));
       }),
     );
     return () => {
