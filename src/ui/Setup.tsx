@@ -5,8 +5,8 @@ import { SAMPLE_EXAMS } from '../exam/sample';
 import { parseExam, type Exam } from '../exam/types';
 import { LANGS, langInfo, type Lang } from '../lib/i18n';
 import { modelsFor } from '../voice/types';
-import { KOKORO_VOICES, hasWebGpu, live, speaker, sttModelFor, type Settings } from '../voice/instance';
-import { loadVoices, preload } from '../voice/loader';
+import { KOKORO_VOICES, getStt, hasWebGpu, live, recorder, speaker, sttModelFor, type Settings } from '../voice/instance';
+import { preload } from '../voice/loader';
 import type { Progress } from '../voice/engine';
 
 interface Props {
@@ -30,7 +30,10 @@ export function Setup({ settings, onSettings, onStart, announce }: Props) {
   const gpu = hasWebGpu();
   // Start downloading the models for this language now, while the helper reads the page.
   useEffect(() => {
-    const t = setTimeout(() => preload(settings), 400);
+    const t = setTimeout(() => {
+      getStt().onProgress = setProg;
+      preload(settings);
+    }, 400);
     return () => clearTimeout(t);
   }, [settings.lang, settings.preferGpu, settings.ttsEngine, settings.sttModels]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -48,7 +51,12 @@ export function Setup({ settings, onSettings, onStart, announce }: Props) {
     live.settings = settings;
     speaker.lang = settings.lang;
     try {
-      await loadVoices(settings, setProg);
+      // Only the microphone must be ready. The conversation starts now; models finish loading while it speaks.
+      try {
+        await recorder.init();
+      } catch {
+        throw new Error('The microphone is not available. Allow microphone access for this page, then try again.');
+      }
       onStart(exam, { name: name.trim(), candidate: candidate.trim() });
     } catch (e) {
       setState('error');
@@ -87,11 +95,11 @@ export function Setup({ settings, onSettings, onStart, announce }: Props) {
           <strong>{exam.title}</strong> · {exam.questions.length} questions · {exam.durationMinutes} min · language: {langInfo(settings.lang).native}
         </p>
         <button className="primary big" autoFocus onClick={start} disabled={state === 'loading'}>
-          {state === 'loading' ? `Loading the voice… ${pct(prog)}%` : 'Start (Enter) — then just talk'}
+          {state === 'loading' ? 'Starting…' : 'Start (Enter) — then just talk'}
         </button>
-        {state === 'loading' && (
+        {prog?.total && pct(prog) < 100 && (
           <label className="progress">
-            {prog?.total ? `${mb(prog.loaded)} of ${mb(prog.total)}. The first time takes one or two minutes; after that it loads from this device.` : 'Preparing…'}
+            Downloading the speech model: {mb(prog.loaded)} of {mb(prog.total)}. Only the first time; after that it loads from this device. You can press Start now.
             <progress max={100} value={pct(prog)} />
           </label>
         )}

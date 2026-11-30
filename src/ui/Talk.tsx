@@ -114,7 +114,20 @@ export function Talk({ exam, settings, onSettings, student, onDone }: Props) {
 
     async function run() {
       speaker.lang = L();
+      // Load speech-to-text while the welcome plays. Usually it is ready before the welcome ends.
+      const ready = loadVoices(live.settings, (p) => setLoading(p.total ? Math.round((p.loaded / p.total) * 100) : 0));
+      let done = false;
+      ready.finally(() => {
+        done = true;
+        setLoading(null);
+      });
       await sayK('welcome');
+      if (!done) {
+        await sayK('loading');
+        await ready;
+        if (!alive) return;
+        await sayK('ready');
+      } else await ready;
 
       if (props.current.settings.askLanguage) {
         for (let i = 0; i < 3 && alive; i++) {

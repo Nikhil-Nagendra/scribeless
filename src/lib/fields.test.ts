@@ -30,3 +30,12 @@ describe('cleanCandidate (Indian languages)', () => {
     ['डबल सात', '77'], ['A B double seven nine', 'AB779'],
   ])('%s -> %s', (raw, want) => expect(cleanCandidate(raw)).toBe(want));
 });
+
+describe('English digits written in Indian scripts', () => {
+  it('reads them as digits', async () => {
+    const { cleanCandidate } = await import('./fields');
+    expect(cleanCandidate('वन टू थ्री फोर फाइव')).toBe('12345');
+    expect(cleanCandidate('ಒನ್ ಟೂ ತ್ರೀ')).toBe('123');
+    expect(cleanCandidate('వన్ టూ త్రీ')).toBe('123');
+  });
+});

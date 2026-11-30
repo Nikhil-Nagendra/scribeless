@@ -51,16 +51,28 @@ You:  (answer)            -> written word for word, then read back
 You:  अगला प्रश्न          -> a command: goes to question 2
 ```
 
-1. **Listen (hands-free).** A voice detector finds the start of speech and ends the take after a pause (2 s by default, so the student can think). The app never listens while it speaks. A soft tick says "your turn".
+1. **Listen (hands-free).** A voice detector finds the start of speech and ends the take after a pause (2 s by default, so the student can think).
+
+   | Sound | Meaning |
+   | --- | --- |
+   | the app's voice | the app is talking — wait |
+   | bright **"ting"** (two high notes) | your turn — speak now |
+   | soft low blip | the app hears you |
+   | falling two notes | got it — writing now |
+
+   **Barge-in:** if the student starts talking while the app speaks, the app stops speaking at once and listens. (Best with a headset; it can be turned off.)
+   **No waiting:** the speech model starts downloading when the page opens. After Start, the conversation begins at once and the model finishes loading during the welcome. Later visits load from the browser cache.
 2. **Transcribe.** Open-source Whisper runs in the browser (WebGPU or WebAssembly). For each language the app picks the best model:
 
-   | Language | Default model (in the browser) | Why |
+   Defaults were chosen by testing clips spoken by Indian voices (Rishi en-IN, Lekha hi-IN, Soumya kn-IN, Vani ta-IN, Geeta te-IN):
+
+   | Language | Default model (in the browser) | Test result |
    | --- | --- | --- |
-   | English (India) | Whisper large-v3-turbo (GPU) / small.en | Multilingual training, much better on Indian accents than the small English-only models |
-   | Hindi | Whisper small Hindi (vasista22, IIT Madras) | Fine-tuned on Indian Hindi speech |
-   | Kannada | Whisper base Kannada (vasista22, IIT Madras) | Fine-tuned on Kannada speech |
-   | Tamil | Whisper large-v3-turbo / Whisper medium Tamil | Medium Tamil is a fine-tune (GPU) |
-   | Telugu | Whisper large-v3-turbo / small | |
+   | English (India) | Whisper small.en + Indian-names prompt | "My name is Sagar." (without the prompt: "Saga"), ~0.9 s |
+   | Hindi | Whisper small Hindi (vasista22, IIT Madras) | "मेरा नाम सागर है", full science sentence exact, 1–3 s |
+   | Kannada | Whisper base Kannada (vasista22, IIT Madras) | "ಮುಂದಿನ ಪ್ರಶ್ನೆ" exact, ~0.6 s |
+   | Tamil | Whisper small + Tamil-script prompt | "என் பெயர் சாகர." ~1 s |
+   | Telugu | Whisper large-v3-turbo + Telugu-script prompt (GPU) | "నా పేరు సాగర్." exact, but ~8 s; without GPU, small writes Latin letters — use Sarvam |
 
    Whisper gets a **context prompt** (the question text, and Indian names during sign-in), so it spells "Sagar", "photosynthesis" or "Lakshmi" correctly. The prompt is never written into the answer.
    **Optional:** Sarvam AI's Saaras v4 (cloud, trained on Indian speech) if the helper pastes an API key. Off by default; the app warns that audio then leaves the device. The local model stays loaded as the backup.

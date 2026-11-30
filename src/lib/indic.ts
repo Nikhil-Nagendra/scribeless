@@ -75,8 +75,21 @@ const ORDINAL_TABLE: [number, string[]][] = [
 
 const ORDINAL_SUFFIXES = ['वां', 'वें', 'वीं', 'वा', 'ನೇ', 'ನೆಯ', 'ನೆಯದು', 'ாவது', 'வது', 'ஆவது', 'వది', 'వ'].map(fold);
 
+// English number words as Whisper writes them in Indian scripts ("वन टू थ्री"). Students mix English numbers in often.
+const ENGLISH_IN_SCRIPT: [number, string[]][] = [
+  [0, ['ज़ीरो', 'जीरो', 'ಜೀರೋ', 'ஜீரோ', 'జీరో']],
+  [1, ['वन', 'ವನ್', 'ಒನ್', 'வன்', 'ஒன்', 'వన్']],
+  [2, ['टू', 'ಟೂ', 'டூ', 'టూ']],
+  [3, ['थ्री', 'ತ್ರೀ', 'த்ரீ', 'திரீ', 'త్రీ']],
+  [4, ['फोर', 'फ़ोर', 'ಫೋರ್', 'ஃபோர்', 'போர்', 'ఫోర్']],
+  [5, ['फाइव', 'फ़ाइव', 'फाइव़', 'ಫೈವ್', 'ஃபைவ்', 'பைவ்', 'ఫైవ్']],
+  [6, ['सिक्स', 'ಸಿಕ್ಸ್', 'சிக்ஸ்', 'సిక్స్']],
+  [7, ['सेवन', 'ಸೆವೆನ್', 'ಸೆವನ್', 'செவன்', 'సెవెన్']],
+  [8, ['एट', 'ऐट', 'एइट', 'ಎಯ್ಟ್', 'ಏಟ್', 'எய்ட்', 'ఎయిట్']],
+  [9, ['नाइन', 'ನೈನ್', 'நைன்', 'నైన్']],
+];
 const INDIC_NUMBERS = new Map<string, number>();
-for (const [n, ws] of NUMBER_TABLE) for (const w of ws) INDIC_NUMBERS.set(fold(w), n);
+for (const [n, ws] of [...NUMBER_TABLE, ...ENGLISH_IN_SCRIPT]) for (const w of ws) if (!INDIC_NUMBERS.has(fold(w))) INDIC_NUMBERS.set(fold(w), n);
 const ORDINALS = new Map<string, number>();
 for (const [n, ws] of ORDINAL_TABLE) for (const w of ws) ORDINALS.set(fold(w), n);
 // Stems for ordinal forms: ಐದು -> ಐದ (+ನೇ), ஐந்து -> ஐந்த (+ாவது), ఐదు -> ఐద (+వ), पांच (+वां).
