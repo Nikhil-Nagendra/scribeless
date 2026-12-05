@@ -4,10 +4,13 @@
 import {
   pipeline,
   env,
+  LogitsProcessor,
   type AutomaticSpeechRecognitionPipeline,
+  type Tensor,
 } from '@huggingface/transformers';
 import { isLocalModel, type SttRequest, type SttResponse, type SttModelId } from './types';
-import { splitAtPauses, windowSeconds } from './windows';
+import { cutPieces, joinPieces, padPiece, windowSeconds } from './windows';
+import { digitStep, isDigitToken, numberAdded, skipSuspected } from './numbers';
 
 env.allowLocalModels = false;
 env.useBrowserCache = true;
@@ -145,11 +148,50 @@ type Asr = AutomaticSpeechRecognitionPipeline & {
 };
 
 /**
+ * Watches decoding for numbers the model skipped (see numbers.ts). It records word starts where
+ * digit tokens had a high share but lost. With `forceAt` set, it allows only digit tokens at that step.
+ */
+class DigitWatch extends LogitsProcessor {
+  found: number[] = [];
+  digit: Uint8Array;
+  start: number;
+  forceAt: number;
+  constructor(digit: Uint8Array, start: number, forceAt = -1) {
+    super();
+    this.digit = digit;
+    this.start = start;
+    this.forceAt = forceAt;
+  }
+  _call(ids: bigint[][], logits: Tensor): Tensor {
+    const row = ids[0];
+    const step = row.length - this.start;
+    const data = logits.data as Float32Array;
+    if (step === this.forceAt) {
+      for (let i = 0; i < data.length; i++) if (!this.digit[i]) data[i] = -Infinity;
+    } else if (skipSuspected(digitStep(data, this.digit), this.digit, Number(row[row.length - 1]))) {
+      this.found.push(step);
+    }
+    return logits;
+  }
+}
+
+let digitTable: { key: string; digit: Uint8Array } | null = null;
+function digitTokens(a: Asr): Uint8Array {
+  if (digitTable?.key === loadedKey) return digitTable.digit;
+  const ids = [...a.tokenizer.model.tokens_to_ids.values()];
+  const digit = new Uint8Array(Math.max(...ids) + 1);
+  for (const i of ids) if (isDigitToken(a.tokenizer.decode([i]))) digit[i] = 1;
+  digitTable = { key: loadedKey, digit };
+  return digit;
+}
+
+/**
  * Run Whisper with explicit start tokens: [prompt] + start + language + transcribe + no-timestamps.
  * This works for every Whisper variant, also fine-tunes whose config has no language table.
  * The optional prompt gives context (the question, Indian names). It never goes into the output.
+ * With `rescueNumbers`, numbers the model skipped are found and added back (see numbers.ts).
  */
-async function decode(audio: Float32Array, lang: string, english: boolean, prompt?: string): Promise<string> {
+async function decode(audio: Float32Array, lang: string, english: boolean, prompt?: string, rescueNumbers = false): Promise<string> {
   const a = asr as unknown as Asr;
   const id = (t: string) => a.tokenizer.model.tokens_to_ids.get(t);
   const sot = id('<|startoftranscript|>');
@@ -161,10 +203,31 @@ async function decode(audio: Float32Array, lang: string, english: boolean, promp
   const sop = id('<|startofprev|>');
   if (prompt && sop !== undefined) prefix = [sop, ...a.tokenizer.encode(' ' + prompt.trim(), { add_special_tokens: false }).slice(-200), ...prefix];
   const { input_features } = await a.processor(audio);
-  const out = await a.model.generate({ inputs: input_features, decoder_input_ids: prefix, max_new_tokens: 444 - prefix.length });
-  const seq = out.tolist()[0].map(Number);
-  // A piece that hits the token limit can end in half a character. Remove that half.
-  return a.tokenizer.decode(seq.slice(prefix.length), { skip_special_tokens: true }).replace(/\uFFFD+$/u, '');
+  const run = async (watch?: DigitWatch) => {
+    const out = await a.model.generate({ inputs: input_features, decoder_input_ids: prefix, max_new_tokens: 444 - prefix.length, logits_processor: watch ? [watch] : undefined });
+    const seq = out.tolist()[0].map(Number);
+    // A piece that hits the token limit can end in half a character. Remove that half.
+    return a.tokenizer.decode(seq.slice(prefix.length), { skip_special_tokens: true }).replace(/\uFFFD+$/u, '');
+  };
+  if (!rescueNumbers) return run();
+  const digit = digitTokens(a);
+  const watch = new DigitWatch(digit, prefix.length);
+  let text = await run(watch);
+  let todo = watch.found;
+  // At most three extra decodes per piece, so a long answer stays fast.
+  for (let tries = 0; tries < 3 && todo.length; tries++) {
+    const at = todo[0];
+    const forced = new DigitWatch(digit, prefix.length, at);
+    const withDigits = await run(forced);
+    if (numberAdded(text, withDigits)) {
+      console.info('Added a number the model skipped:', withDigits);
+      text = withDigits;
+      todo = forced.found.filter((s) => s > at);
+    } else {
+      todo = todo.slice(1);
+    }
+  }
+  return text;
 }
 
 /** Whisper can fall into a loop ("ददददद...") or cut a character in half. Detect that. */
@@ -181,30 +244,34 @@ async function transcribe(id: number, audio: Float32Array, lang: string, prompt?
   const english = model.endsWith('.en');
   const t0 = performance.now();
   const usePrompt = prompt && PROMPTABLE.test(model) ? prompt : undefined;
+  // The Hindi fine-tune sometimes skips a number said inside a sentence. Add those back (see numbers.ts).
+  const rescueNumbers = lang === 'hi' && !usePrompt;
   // Cut long audio at pauses. Indian scripts need short pieces, or Whisper stops before the speech ends.
-  const parts: string[] = [];
-  const pieces = splitAtPauses(audio, 16000, windowSeconds(lang === 'en'));
+  const parts: { text: string; overlap: boolean }[] = [];
+  const pieces = cutPieces(audio, 16000, windowSeconds(lang === 'en'));
   for (const [n, piece] of pieces.entries()) {
-    if (piece.length < 16000 * 0.3) continue;
+    if (piece.audio.length < 16000 * 0.3) continue;
+    // Only cut pieces get soft edges. One whole answer is decoded as it was recorded.
+    const sound = pieces.length > 1 ? padPiece(piece.audio, 16000) : piece.audio;
     let text = '';
     if (usePrompt) {
       try {
-        text = await decode(piece, lang, english, n === 0 ? usePrompt : parts.join(' ').slice(-300));
+        text = await decode(sound, lang, english, n === 0 ? usePrompt : joinPieces(parts).slice(-300));
       } catch (e) {
         console.warn('Prompted decode failed', e);
       }
       if (degenerate(text)) text = '';
     }
     if (!text) {
-      text = await decode(piece, lang, english);
+      text = await decode(sound, lang, english, undefined, rescueNumbers);
       if (degenerate(text)) {
         console.warn('Whisper output looked broken; dropped:', text.slice(0, 80));
         text = '';
       }
     }
-    if (text.trim()) parts.push(text.trim());
+    parts.push({ text: text.trim(), overlap: piece.overlap });
   }
-  post({ type: 'result', id, text: parts.join(' ').trim(), ms: Math.round(performance.now() - t0) });
+  post({ type: 'result', id, text: joinPieces(parts), ms: Math.round(performance.now() - t0) });
 }
 
 ctx.onmessage = async (e: MessageEvent<SttRequest>) => {
