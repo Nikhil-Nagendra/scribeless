@@ -367,8 +367,19 @@ export function Setup({ settings, onSettings, onStart, announce, hasSaved }: Pro
         <div className="group">
           <h3>Conversation</h3>
           <div className="toggles">
-            <Toggle label="Stop the voice when the student talks" hint="Best with a headset." checked={settings.bargeIn} onChange={(v) => set('bargeIn', v)} />
+            <Toggle
+              label="Listen all the time; stop the voice when the student talks"
+              hint="The microphone stays on while the app speaks and writes. Best with a headset. When off, the app listens only after it stops speaking."
+              checked={settings.bargeIn}
+              onChange={(v) => set('bargeIn', v)}
+            />
             <Toggle label="Read back each part" checked={settings.readBackEach} onChange={(v) => set('readBackEach', v)} />
+            <Toggle
+              label="Go to the next question after a choice"
+              hint="For multiple-choice and true/false questions. The student can say previous question to change a choice."
+              checked={settings.autoNext}
+              onChange={(v) => set('autoNext', v)}
+            />
             <Toggle label="Large text" checked={settings.largeText} onChange={(v) => set('largeText', v)} />
           </div>
         </div>

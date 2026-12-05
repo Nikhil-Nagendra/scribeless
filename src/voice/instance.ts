@@ -31,6 +31,8 @@ export interface Settings {
   /** Silence (ms) that ends an answer. Longer gives more time to think. */
   pauseMs: number;
   readBackEach: boolean;
+  /** After a multiple-choice or true/false choice, go to the next question by itself. */
+  autoNext: boolean;
   askLanguage: boolean;
   /** Stop the voice when the student talks over it. */
   bargeIn: boolean;
@@ -73,6 +75,7 @@ export function defaultSettings(): Settings {
     rate: 1,
     pauseMs: 2000,
     readBackEach: true,
+    autoNext: true,
     askLanguage: true,
     bargeIn: true,
     largeText: false,

@@ -13,6 +13,7 @@ export type Command =
   | 'read-last'
   | 'read-question'
   | 'next'
+  | 'submit'
   | 'previous'
   | 'goto'
   | 'undo'
@@ -48,6 +49,7 @@ export const COMMANDS: { command: Command; say: string; does: string }[] = [
   { command: 'read-answer', say: 'read answer', does: 'Reads your full answer.' },
   { command: 'read-last', say: 'read last', does: 'Reads the last part of your answer.' },
   { command: 'next', say: 'next question', does: 'Goes to the next question.' },
+  { command: 'submit', say: 'submit', does: 'Keeps your answer and goes to the next question.' },
   { command: 'previous', say: 'previous question', does: 'Goes to the previous question.' },
   { command: 'goto', say: 'go to question 3', does: 'Goes to that question.' },
   { command: 'undo', say: 'undo', does: 'Removes the last part of your answer.' },
@@ -74,28 +76,28 @@ export const COMMAND_SAY: Record<Lang, Partial<Record<Command, string>>> = {
   en: { ...Object.fromEntries(COMMANDS.map((c) => [c.command, c.say])), yes: 'yes', no: 'no' },
   hi: {
     'read-question': 'प्रश्न पढ़ो', 'read-answer': 'उत्तर पढ़ो', 'read-last': 'आखिरी हिस्सा पढ़ो',
-    next: 'अगला प्रश्न', previous: 'पिछला प्रश्न', goto: 'प्रश्न 3 पर जाओ', undo: 'हटाओ', redo: 'वापस लाओ',
+    next: 'अगला प्रश्न', submit: 'सबमिट', previous: 'पिछला प्रश्न', goto: 'प्रश्न 3 पर जाओ', undo: 'हटाओ', redo: 'वापस लाओ',
     'math-mode': 'गणित मोड', 'text-mode': 'टेक्स्ट मोड', 'play-audio': 'रिकॉर्डिंग चलाओ', time: 'कितना समय बचा है',
     stop: 'बंद करो', pause: 'पॉज़', resume: 'जारी रखो', start: 'शुरू करो', help: 'मदद', finish: 'परीक्षा खत्म करो',
     yes: 'हाँ', no: 'नहीं',
   },
   kn: {
     'read-question': 'ಪ್ರಶ್ನೆ ಓದಿ', 'read-answer': 'ಉತ್ತರ ಓದಿ', 'read-last': 'ಕೊನೆಯ ಭಾಗ ಓದಿ',
-    next: 'ಮುಂದಿನ ಪ್ರಶ್ನೆ', previous: 'ಹಿಂದಿನ ಪ್ರಶ್ನೆ', goto: 'ಪ್ರಶ್ನೆ 3', undo: 'ಅಳಿಸಿ', redo: 'ವಾಪಸ್ ಹಾಕಿ',
+    next: 'ಮುಂದಿನ ಪ್ರಶ್ನೆ', submit: 'ಸಬ್ಮಿಟ್', previous: 'ಹಿಂದಿನ ಪ್ರಶ್ನೆ', goto: 'ಪ್ರಶ್ನೆ 3', undo: 'ಅಳಿಸಿ', redo: 'ವಾಪಸ್ ಹಾಕಿ',
     'math-mode': 'ಗಣಿತ ಮೋಡ್', 'text-mode': 'ಟೆಕ್ಸ್ಟ್ ಮೋಡ್', 'play-audio': 'ರೆಕಾರ್ಡಿಂಗ್ ಪ್ಲೇ ಮಾಡಿ', time: 'ಎಷ್ಟು ಸಮಯ ಉಳಿದಿದೆ',
     stop: 'ನಿಲ್ಲಿಸಿ', pause: 'ವಿರಾಮ', resume: 'ಮುಂದುವರಿಸಿ', start: 'ಶುರು ಮಾಡಿ', help: 'ಸಹಾಯ', finish: 'ಪರೀಕ್ಷೆ ಮುಗಿಸಿ',
     yes: 'ಹೌದು', no: 'ಇಲ್ಲ',
   },
   ta: {
     'read-question': 'கேள்வியைப் படி', 'read-answer': 'பதிலைப் படி', 'read-last': 'கடைசி பகுதியைப் படி',
-    next: 'அடுத்த கேள்வி', previous: 'முந்தைய கேள்வி', goto: 'கேள்வி 3', undo: 'அழி', redo: 'திரும்பப் போடு',
+    next: 'அடுத்த கேள்வி', submit: 'சப்மிட்', previous: 'முந்தைய கேள்வி', goto: 'கேள்வி 3', undo: 'அழி', redo: 'திரும்பப் போடு',
     'math-mode': 'கணித மோட்', 'text-mode': 'டெக்ஸ்ட் மோட்', 'play-audio': 'ரெக்கார்டிங் ப்ளே பண்ணு', time: 'எவ்வளவு நேரம் இருக்கு',
     stop: 'நிறுத்து', pause: 'இடைநிறுத்து', resume: 'தொடரவும்', start: 'தொடங்கு', help: 'உதவி', finish: 'தேர்வை முடி',
     yes: 'ஆமாம்', no: 'இல்லை',
   },
   te: {
     'read-question': 'ప్రశ్న చదువు', 'read-answer': 'జవాబు చదువు', 'read-last': 'చివరి భాగం చదువు',
-    next: 'తదుపరి ప్రశ్న', previous: 'మునుపటి ప్రశ్న', goto: 'ప్రశ్న 3', undo: 'తొలగించు', redo: 'తిరిగి పెట్టు',
+    next: 'తదుపరి ప్రశ్న', submit: 'సబ్మిట్', previous: 'మునుపటి ప్రశ్న', goto: 'ప్రశ్న 3', undo: 'తొలగించు', redo: 'తిరిగి పెట్టు',
     'math-mode': 'గణిత మోడ్', 'text-mode': 'టెక్స్ట్ మోడ్', 'play-audio': 'రికార్డింగ్ ప్లే చేయి', time: 'ఎంత సమయం ఉంది',
     stop: 'ఆపు', pause: 'విరామం', resume: 'కొనసాగించు', start: 'ప్రారంభించు', help: 'సహాయం', finish: 'పరీక్ష ముగించు',
     yes: 'అవును', no: 'కాదు',
@@ -155,7 +157,7 @@ const CANON_TABLE: [string, string[]][] = [
   ['stop', ['स्टॉप', 'बंद', 'चुप', 'chup', 'ಸ್ಟಾಪ್', 'ஸ்டாப்', 'స్టాప్', 'ఆపు', 'ఆపండి']],
   ['finish', ['फिनिश', 'समाप्त', 'खत्म', 'खतम', 'khatam', 'khatm', 'khattam', 'samapt', 'ಫಿನಿಶ್', 'ஃபினிஷ்', 'ఫినిష్', 'అయిపోయింది']],
   ['end', ['एंड', 'ಎಂಡ್', 'எண்ட்', 'ఎండ్']],
-  ['submit', ['सबमिट', 'ಸಬ್ಮಿಟ್', 'சப்மிட்', 'సబ్మిట్']],
+  ['submit', ['सबमिट', 'जमा', 'jama', 'ಸಬ್ಮಿಟ್', 'ಸಲ್ಲಿಸಿ', 'சப்மிட்', 'சமர்ப்பி', 'సబ్మిట్', 'సమర్పించు', 'సమర్పించండి']],
   ['exam', ['एग्जाम', 'एक्जाम', 'एक्साम', 'इम्तिहान', 'pariksha', 'ಎಕ್ಸಾಮ್', 'ಎಗ್ಸಾಮ್', 'ಎಗ್ಜಾಮ್', 'எக்ஸாம்', 'ఎగ్జామ్', 'ఎక్సామ్']],
   ['test', ['टेस्ट', 'ಟೆಸ್ಟ್', 'டெஸ்ட்', 'టెస్ట్']],
   ['paper', ['पेपर', 'ಪೇಪರ್', 'பேப்பர்', 'పేపర్']],
@@ -298,7 +300,9 @@ const GOTO_PATTERNS = [
 const STRICT_RULES: [Command, RegExp][] = [
   ['yes', R('(?:yes|yeah|yep|yup|ya|yah|ok|okay|sure|correct|confirm|confirmed)(?: (?:yes|ok|okay|sure|finish|end|confirm))?')],
   ['no', R('no|nope|nah|cancel|continue|keep going|no no|not now')],
-  ['finish', R('(?:end|and|finish|submit|complete|stop|close)(?: with)? (?:exam|test|paper)|(?:exam|test|paper) (?:finish|end|over|done|submit|stop|complete)|finish|submit|i am done|i m done|im done|i have finished|i am finished')],
+  ['finish', R('(?:end|and|finish|submit|complete|stop|close)(?: with)? (?:exam|test|paper)|(?:exam|test|paper) (?:finish|end|over|done|submit|stop|complete)|finish|i am done|i m done|im done|i have finished|i am finished')],
+  // A bare "submit" keeps the answer and goes on. "Submit exam" (above) ends the exam.
+  ['submit', R('submit(?: (?:answer|it|this|question|my answer))?|answer submit|(?:save|lock)(?: answer)?(?: and)? next|final answer|lock(?: answer| it)')],
   ['stop', R('stop|quiet|silence|shush|be quiet|stop talking|stop reading|stop speaking')],
   ['pause', R('pause|pause (?:exam|test)|hold on|take break|(?:exam|test) pause')],
   ['resume', R('resume|unpause|resume (?:exam|test)|continue (?:exam|test)|carry on|go on|i am back|i m back|(?:exam|test) resume')],
@@ -363,6 +367,7 @@ function matchKeywords(words: string[]): CommandMatch | null {
   if (any('play', 'listen') && any('recording', 'audio', 'voice', 'back', 'it')) return { command: 'play-audio' };
   if (any('redo', 'restore') || has('put', 'back')) return { command: 'redo' };
   if (any('undo', 'delete', 'remove', 'erase', 'scratch')) return { command: 'undo' };
+  if (any('submit')) return { command: 'submit' };
   if (any('next', 'forward', 'skip')) return { command: 'next' };
   if (any('previous', 'back') || has('last', 'question')) return { command: 'previous' };
   if (any('math', 'maths', 'mathematics', 'equation') && any('mode', 'on')) return { command: 'math-mode' };

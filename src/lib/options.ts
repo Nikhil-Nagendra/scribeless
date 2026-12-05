@@ -75,3 +75,77 @@ export function matchTrueFalse(raw: string): boolean | null {
   if (f && !t) return neg;
   return null;
 }
+
+// ---------------------------------------------------------------------------
+// Choice by value: the student says the option itself ("photosynthesis", "Black soil", "minus 5").
+
+const NUMBER_VALUES: Record<string, string> = {
+  zero: '0', one: '1', two: '2', three: '3', four: '4', five: '5', six: '6', seven: '7', eight: '8', nine: '9', ten: '10',
+  eleven: '11', twelve: '12', thirteen: '13', fourteen: '14', fifteen: '15', sixteen: '16', seventeen: '17', eighteen: '18', nineteen: '19', twenty: '20',
+};
+
+/** Words that say a number is a position, not a value: "option 2", "number 2", "ऑप्शन 2". */
+const POSITION_WORDS = new Set(['option', 'options', 'choice', 'letter', 'number', 'ऑप्शन', 'आप्शन', 'विकल्प', 'नंबर', 'ಆಪ್ಷನ್', 'ಆಯ್ಕೆ', 'ನಂಬರ್', 'ஆப்ஷன்', 'ஆப்சன்', 'விருப்பம்', 'நம்பர்', 'ఆప్షన్', 'ఎంపిక', 'నంబర్'].map(fold));
+
+/** Words that end a choice and move on ("option B, next"). They carry no choice. */
+const MOVE_ON = new Set(['next', 'submit', 'done', 'question', 'please', 'and', 'go', 'नेक्स्ट', 'अगला', 'सबमिट', 'ನೆಕ್ಸ್ಟ್', 'ಸಬ್ಮಿಟ್', 'நெக்ஸ்ட்', 'சப்மிட்', 'నెక్స్ట్', 'సబ్మిట్'].map(fold));
+
+/** Words to compare: numbers as digits, so "seven" and "7" are the same. */
+const valueWords = (raw: string) =>
+  speechWords(raw.replace(/\$/g, ' ')).map((w) => {
+    const n = NUMBER_VALUES[w] ?? parseIndicNumber(w);
+    return n === undefined ? w : String(n);
+  });
+
+const containsRun = (hay: string[], needle: string[]) => {
+  for (let i = 0; i + needle.length <= hay.length; i++) if (needle.every((w, j) => hay[i + j] === w)) return true;
+  return false;
+};
+
+/**
+ * Index of the option whose value the student said, or null. Pure; tested.
+ * - The utterance is the option, or holds it with at most 3 extra words ("I think it is Black soil").
+ * - Or every word said is in one option only ("Bose" for "Subhas Chandra Bose"; "black" for "Black soil").
+ * Two options that match equally give null, never a guess.
+ */
+export function matchOptionValue(raw: string, options: string[], spoken?: (string | undefined)[]): number | null {
+  const said = valueWords(raw).filter((w) => !FILLERS.has(w) && !MOVE_ON.has(w));
+  if (!said.length) return null;
+  const opts = options.map((o, i) => valueWords(spoken?.[i] ?? o));
+  const score = (o: string[]) => {
+    if (!o.length) return 0;
+    if (said.join(' ') === o.join(' ')) return 3;
+    if (containsRun(said, o) && said.length <= o.length + 3) return 2;
+    return 0;
+  };
+  const scores: number[] = opts.map(score);
+  const best = Math.max(...scores);
+  if (best > 0) return scores.filter((x) => x === best).length === 1 ? scores.indexOf(best) : null;
+  // Part of one option. Each word said must be in that option and in no other option.
+  const owners = said.map((w) => opts.flatMap((o, i) => (o.includes(w) ? [i] : [])));
+  if (owners.some((ow) => ow.length !== 1)) return null;
+  const i = owners[0][0];
+  return owners.every((ow) => ow[0] === i) ? i : null;
+}
+
+export type Choice = { index: number } | { ambiguous: true } | null;
+
+/**
+ * The option the student chose: by letter or number ("option B", "2", "बी") or by value ("photosynthesis").
+ * When the two readings point to different options ("1" when an option is the number 1), the answer is
+ * `ambiguous`, so the app asks for the letter. Pure; tested.
+ */
+export function matchChoice(raw: string, options: string[], spoken?: (string | undefined)[]): Choice {
+  const words = speechWords(raw).filter((w) => !MOVE_ON.has(w));
+  const byLetter = matchOption(words.join(' '), options.length);
+  const byValue = matchOptionValue(raw, options, spoken);
+  if (byLetter !== null && byValue !== null && byLetter !== byValue) {
+    // A letter ("B") or a number after a position word ("option 1") names a position. A bare number does not.
+    const core = words.filter((w) => !FILLERS.has(w));
+    const letter = core.length === 1 && LETTERS.has(core[0]);
+    const position = words.some((w) => POSITION_WORDS.has(w));
+    return letter || position ? { index: byLetter } : { ambiguous: true };
+  }
+  const i = byLetter ?? byValue;
+  return i === null ? null : { index: i };
+}

@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { formatTranscript } from '../lib/math';
 import { speakPieces, speakQuestion } from './speech';
 import { matchCommand, type CommandMatch } from '../lib/commands';
-import { matchOption, matchTrueFalse, optionLetter } from '../lib/options';
+import { matchChoice, matchTrueFalse, optionLetter } from '../lib/options';
 import { t, type MsgKey } from '../lib/i18n';
 import { questionKind } from '../exam/types';
 import { transcribe, turns, type Heard } from '../voice/converse';
@@ -204,6 +204,7 @@ export function ExamScreen({ session, update, onFinish }: Props) {
         return say(last ? speakPieces(last.pieces) : T('noAnswerYet'));
       }
       case 'next': return go(sref.current.current + 1);
+      case 'submit': return submit();
       case 'previous': return go(sref.current.current - 1);
       case 'goto': {
         const n = (c.n ?? 0) - 1;
@@ -279,11 +280,15 @@ export function ExamScreen({ session, update, onFinish }: Props) {
     const q = cur();
     const kind = questionKind(q);
     if (kind === 'mcq' && q.options) {
-      const i = matchOption(h.text, q.options.length);
-      if (i === null) return say(`${T('notUnderstood')} ${T('mcqPrompt')}`);
+      // The letter ("option B") or the option itself ("photosynthesis").
+      const c = matchChoice(h.text, q.options, q.spokenOptions);
+      if (!c) return say(`${T('notUnderstood')} ${T('mcqPrompt')}`);
+      if ('ambiguous' in c) return say(T('mcqPrompt'));
+      const i = c.index;
       const label = `(${optionLetter(i)}) ${q.options[i]}`;
       savePart(h, { raw: h.text, pieces: [{ kind: 'text', text: label }], plain: label, latex: label, warnings: [] }, true);
-      return say(T('chose', { letter: optionLetter(i), option: q.spokenOptions?.[i] ?? speakQuestion(q.options[i]) }));
+      await say(T('chose', { letter: optionLetter(i), option: q.spokenOptions?.[i] ?? speakQuestion(q.options[i]) }));
+      return afterChoice();
     }
     if (kind === 'truefalse') {
       const v = matchTrueFalse(h.text);
@@ -291,12 +296,41 @@ export function ExamScreen({ session, update, onFinish }: Props) {
       const word = T(v ? 'trueWord' : 'falseWord');
       const label = v ? 'True' : 'False';
       savePart(h, { raw: h.text, pieces: [{ kind: 'text', text: label }], plain: label, latex: label, warnings: [] }, true);
-      return say(T('choseTF', { value: word }));
+      await say(T('choseTF', { value: word }));
+      return afterChoice();
     }
     const f = formatTranscript(h.text, sref.current.mode);
     savePart(h, { raw: h.text, pieces: f.pieces, plain: f.plain, latex: f.latex, warnings: f.warnings });
     if (live.settings.readBackEach) await say(`${T('wrote')} ${speakPieces(f.pieces)}`);
     else earcons.saved();
+  };
+
+  /** Numbers (1-based) of the questions with no answer. */
+  const unansweredList = () =>
+    sref.current.exam.questions.flatMap((qq, i) => ((sref.current.answers[qq.id] ?? []).some((p) => p.status === 'done') ? [] : [i + 1]));
+
+  /** Go to the next question, or at the end of the paper say so and name the questions with no answer. */
+  const moveOn = async () => {
+    const s = sref.current;
+    if (s.current + 1 < s.exam.questions.length) return go(s.current + 1);
+    const open = unansweredList();
+    await say(open.length ? `${T('endOfPaper')} ${T('unanswered', { list: open.join(', ') })}` : T('endOfPaper'));
+  };
+
+  /** After a choice: go on by itself, unless the helper turned that off. */
+  const afterChoice = async () => {
+    if (live.settings.autoNext) await moveOn();
+  };
+
+  /** "Submit": keep the answer and go on. With no answer yet, say so and stay. */
+  const submit = async () => {
+    if (!doneParts().length) {
+      const kind = questionKind(cur());
+      return say(`${T('noAnswerYet')} ${kind === 'mcq' ? T('mcqPrompt') : kind === 'truefalse' ? T('tfPrompt') : T('speakAnswer')}`);
+    }
+    addLog('submit');
+    await say(T('answerKept'));
+    await moveOn();
   };
 
   /** Forget the take in progress (it was written, or it was a command or noise). */
@@ -365,7 +399,9 @@ export function ExamScreen({ session, update, onFinish }: Props) {
     const promptFor = () => {
       const q = cur();
       const last = doneParts().at(-1)?.raw ?? '';
-      return `${speakQuestion(q.text, q.spoken)} ${last}`.slice(-600);
+      // The options in the prompt help Whisper spell them ("Ohm", not "OM"), so a spoken value matches.
+      const opts = questionKind(q) === 'mcq' && q.options ? q.options.map((o, i) => q.spokenOptions?.[i] ?? speakQuestion(o)).join(', ') : '';
+      return `${speakQuestion(q.text, q.spoken)} ${opts} ${last}`.replace(/\s+/g, ' ').slice(-600);
     };
     const timer = setTimeout(async () => {
       if (back) {

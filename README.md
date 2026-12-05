@@ -63,7 +63,7 @@ You:  अगला प्रश्न          -> a command: goes to question 2
    | soft low blip | the app hears you |
    | falling two notes | got it — writing now |
 
-   **Barge-in:** if the student starts talking while the app speaks, the app stops speaking at once and listens. (Best with a headset; it can be turned off.)
+   **Always listening:** the microphone stays on while the app speaks and while it writes. If the student starts talking while the app speaks, the app stops speaking at once, and the take keeps the first words. A take that ends while the app is still writing the previous one waits in a queue, so nothing is lost. While the app speaks, only a loud sound of 300 ms starts a take, so the app's own voice (echo) does not. (Best with a headset; it can be turned off. When off, the app listens only after it stops speaking.)
    **No waiting:** the speech model starts downloading when the page opens. After Start, the conversation begins at once and the model finishes loading during the welcome. Later visits load from the browser cache.
 2. **Transcribe.** Open-source Whisper runs in the browser (WebGPU or WebAssembly). For each language the app picks the best model:
 
@@ -82,7 +82,7 @@ You:  अगला प्रश्न          -> a command: goes to question 2
    Whisper gets a **context prompt** (the question text, and Indian names during sign-in), so it spells "Sagar", "photosynthesis" or "Lakshmi" correctly. The prompt is never written into the answer.
    **Optional:** Sarvam AI's Saaras v4 (cloud, trained on Indian speech) if the helper pastes an API key. Off by default; the app warns that audio then leaves the device. The local model stays loaded as the backup.
 3. **Decide: command or answer.** A take is a command **only if the whole take is a command phrase** ("next question", "अगला प्रश्न", "ಮುಂದಿನ ಪ್ರಶ್ನೆ"). "Next, we add 5 to both sides" is an answer. Rules: [src/lib/commands.ts](src/lib/commands.ts).
-4. **Write.** Written questions: the exact words, with spoken maths turned into LaTeX by fixed rules ([src/lib/math](src/lib/math)). Multiple choice: "option B" / "बी" / "ಬಿ". True/false: "true" / "सही" / "ತಪ್ಪು".
+4. **Write.** Written questions: the exact words, with spoken maths turned into LaTeX by fixed rules ([src/lib/math](src/lib/math)). Multiple choice: "option B" / "बी" / "ಬಿ", or the option itself ("Ohm", "Black soil", "Bose" for "Subhas Chandra Bose"). A bare number that can be a position or a value ("1" when an option is 1) makes the app ask for the letter. True/false: "true" / "सही" / "ತಪ್ಪು". After a multiple-choice or true/false answer, the app says the choice and goes to the next question (a helper can turn this off). At the end of the paper it names the questions with no answer.
 5. **Read back.** English: Kokoro-82M or the system voice (can be Indian English). Hindi, Kannada, Tamil, Telugu: Meta MMS-TTS in the browser, the system voice, or Sarvam Bulbul (opt-in). Mixed text is split by script, so English words and digits inside a Hindi sentence are still spoken.
 
 | Part | Tool | Licence |
@@ -109,6 +109,7 @@ You:  अगला प्रश्न          -> a command: goes to question 2
 | "read the question" | Reads the question again |
 | "read my answer" | Reads the full answer |
 | "next question" / "previous question" / "go to question 3" | Moves between questions |
+| "submit" | Keeps the answer and goes to the next question ("submit exam" ends the exam) |
 | "undo" / "put it back" | Removes the last part / restores it |
 | "maths mode" / "text mode" | All speech is maths / say "math … end math" around maths |
 | "how much time" | Time left |
