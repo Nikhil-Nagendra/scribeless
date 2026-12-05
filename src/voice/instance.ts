@@ -48,6 +48,11 @@ export const KOKORO_VOICES: { id: string; label: string }[] = [
 ];
 
 const KEY = 'scribeless.settings.v2';
+/**
+ * The Sarvam API key is a secret, and exam computers are shared. Keep it in sessionStorage: the browser
+ * deletes it when the tab closes. All other settings stay in localStorage.
+ */
+const SECRET_KEY = 'scribeless.sarvamKey';
 
 export function hasWebGpu(): boolean {
   return typeof navigator !== 'undefined' && 'gpu' in navigator;
@@ -83,19 +88,47 @@ export function sttModelFor(s: Settings, lang: Lang): SttModelId {
   return m ? m.id : defaultSttModel(lang, gpu);
 }
 
-export function loadSettings(): Settings {
+type Store = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
+const mem = (): Store => {
+  const m = new Map<string, string>();
+  return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => void m.set(k, v), removeItem: (k) => void m.delete(k) };
+};
+const browserStore = (name: 'localStorage' | 'sessionStorage'): Store => {
   try {
-    const raw = localStorage.getItem(KEY);
-    if (raw) return { ...defaultSettings(), ...(JSON.parse(raw) as Partial<Settings>) };
+    return globalThis[name] ?? mem();
+  } catch {
+    return mem();
+  }
+};
+
+/** Pure apart from the two stores; tested with fakes. */
+export function loadSettings(local: Store = browserStore('localStorage'), session: Store = browserStore('sessionStorage')): Settings {
+  let s = defaultSettings();
+  try {
+    const raw = local.getItem(KEY);
+    if (raw) s = { ...s, ...(JSON.parse(raw) as Partial<Settings>) };
   } catch {
     /* use defaults */
   }
-  return defaultSettings();
+  try {
+    // Older versions saved the key in localStorage. Move it; the next saveSettings removes the old copy.
+    if (s.sarvamKey) session.setItem(SECRET_KEY, s.sarvamKey);
+    s.sarvamKey = session.getItem(SECRET_KEY) ?? '';
+  } catch {
+    s.sarvamKey = '';
+  }
+  return s;
 }
 
-export function saveSettings(s: Settings) {
+export function saveSettings(s: Settings, local: Store = browserStore('localStorage'), session: Store = browserStore('sessionStorage')) {
   try {
-    localStorage.setItem(KEY, JSON.stringify(s));
+    local.setItem(KEY, JSON.stringify({ ...s, sarvamKey: '' }));
+  } catch {
+    /* ignore */
+  }
+  try {
+    if (s.sarvamKey) session.setItem(SECRET_KEY, s.sarvamKey);
+    else session.removeItem(SECRET_KEY);
   } catch {
     /* ignore */
   }

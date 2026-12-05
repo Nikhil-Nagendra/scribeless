@@ -20,7 +20,13 @@ export default function App() {
   voiceLive.settings = settings;
 
   useEffect(() => saveSettings(settings), [settings]);
-  useEffect(() => saveSession(session), [session]);
+  // A failed save means a crash would lose the exam. Tell the helper once, on screen and to screen readers.
+  const [saveFailed, setSaveFailed] = useState(false);
+  useEffect(() => {
+    const ok = saveSession(session);
+    // Storage is outside React, so its answer comes back through state.
+    if (!ok) queueMicrotask(() => setSaveFailed(true));
+  }, [session]);
   useEffect(() => {
     document.documentElement.classList.toggle('large', settings.largeText);
     speaker.engine = settings.ttsEngine;
@@ -83,6 +89,11 @@ export default function App() {
         {live}
       </div>
       <div id="main">
+        {saveFailed && (
+          <p className="warn" role="alert">
+            This device did not save the exam (browser storage is full or blocked). Do not close or reload this page. Download the answers when the exam ends.
+          </p>
+        )}
         {settings.sttEngine === 'local' && (phase === 'setup' || phase === 'talk') && <OfflineStatus lang={settings.lang} model={sttModelFor(settings, settings.lang)} />}
         {phase === 'setup' && (
           <>

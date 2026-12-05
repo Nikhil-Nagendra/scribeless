@@ -73,12 +73,18 @@ export function newSession(exam: Exam, student: Session['student']): Session {
   };
 }
 
-export function saveSession(s: Session | null) {
+/**
+ * Save the session on this device. Returns false when the browser refused (storage full or blocked).
+ * The session then stays in memory only, and a crash would lose it, so the caller must warn the helper.
+ */
+export function saveSession(s: Session | null, store: Pick<Storage, 'setItem' | 'removeItem'> = localStorage): boolean {
   try {
-    if (s) localStorage.setItem(KEY, JSON.stringify(s));
-    else localStorage.removeItem(KEY);
-  } catch {
-    /* storage is full or blocked; the session stays in memory */
+    if (s) store.setItem(KEY, JSON.stringify(s));
+    else store.removeItem(KEY);
+    return true;
+  } catch (e) {
+    console.error('The exam session could not be saved on this device', e);
+    return false;
   }
 }
 

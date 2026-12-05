@@ -383,7 +383,7 @@ export function Setup({ settings, onSettings, onStart, announce, hasSaved }: Pro
             <input type="password" value={settings.sarvamKey} autoComplete="off" onChange={(e) => set('sarvamKey', e.target.value.trim())} aria-describedby="key-h" />
           </label>
           <p className="hint" id="key-h">
-            The key stays only in this browser.
+            The key stays only in this browser tab. The browser deletes it when the tab closes, so the next person on this computer cannot use it.
           </p>
           <div className="toggles">
             <Toggle

@@ -28,10 +28,30 @@ export function renderQuestionHtml(text: string, output: 'htmlAndMathml' | 'math
 
 const fmtTime = (t: number) => new Date(t).toISOString().replace('T', ' ').slice(0, 19) + ' UTC';
 
+/**
+ * TeX commands that read or write files, run programs, or change how TeX reads the rest of the file.
+ * An exam file from outside (or a bug) could put one in the maths. The invigilator compiles the .tex,
+ * so this is a security boundary.
+ */
+const UNSAFE_TEX =
+  /\\(input|include|includeonly|InputIfFileExists|write|immediate|openin|openout|closein|closeout|read|readline|newread|newwrite|catcode|lccode|uccode|def|edef|gdef|xdef|let|futurelet|csname|endcsname|expandafter|noexpand|usepackage|RequirePackage|documentclass|special|newcommand|renewcommand|providecommand|newenvironment|renewenvironment|DeclareRobustCommand|directlua|luaexec|makeatletter|scantokens|detokenize|everyeof|everypar|jobname|outer|global|endinput|dump|batchmode|nonstopmode|errorstopmode|shipout|pdfprimitive|primitive)(?![A-Za-z@])/g;
+
+/**
+ * Make maths safe to compile. Unsafe commands are written out as visible text, not run.
+ * "^^" is removed because TeX reads "^^5c" as a backslash. Pure; tested.
+ */
+export function safeTexMath(latex: string): string {
+  return latex
+    .replace(/\^\^/g, '^{}^')
+    .replace(UNSAFE_TEX, (_m, name: string) => `\\backslash\\mathrm{${name}}`)
+    // The filecontents environment writes a file. Other environments (pmatrix, cases) are safe.
+    .replace(/\\(begin|end)\s*\{\s*filecontents\*?\s*\}/g, (_m, w: string) => `\\backslash\\mathrm{${w}\\ filecontents}`);
+}
+
 function questionLatex(text: string) {
   return text
     .split(/(\$[^$]+\$)/g)
-    .map((seg) => (seg.startsWith('$') && seg.endsWith('$') && seg.length > 2 ? seg : escapeLatexText(seg)))
+    .map((seg) => (seg.startsWith('$') && seg.endsWith('$') && seg.length > 2 ? `$${safeTexMath(seg.slice(1, -1))}$` : escapeLatexText(seg)))
     .join('');
 }
 
@@ -52,7 +72,7 @@ export function toLatex(s: Session): string {
     lines.push(`\\textit{${questionLatex(q.text)}}`);
     lines.push('');
     const parts = (s.answers[q.id] ?? []).filter((p) => p.status === 'done');
-    lines.push(parts.length ? parts.map((p) => p.latex).join('\n\n') : '\\textit{No answer.}');
+    lines.push(parts.length ? parts.map((p) => safeTexMath(p.latex)).join('\n\n') : '\\textit{No answer.}');
     lines.push('');
   });
   lines.push('\\end{document}');
