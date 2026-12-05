@@ -77,6 +77,8 @@ You:  अगला प्रश्न          -> a command: goes to question 2
    | Tamil | Whisper small + Tamil-script prompt | "என் பெயர் சாகர." ~1 s |
    | Telugu | Whisper base Telugu (IIT Madras fine-tune, converted to ONNX by us and served by this site) | "నా పేరు సాగర్." exact, ~1 s; a 24 s history answer near-exact. Works without a GPU |
 
+   The times above were measured with a graphics card (WebGPU). Without one, the app runs Whisper on one processor thread, and each piece of audio takes longer: see [Hardware](#hardware).
+
    Whisper gets a **context prompt** (the question text, and Indian names during sign-in), so it spells "Sagar", "photosynthesis" or "Lakshmi" correctly. The prompt is never written into the answer.
    **Optional:** Sarvam AI's Saaras v4 (cloud, trained on Indian speech) if the helper pastes an API key. Off by default; the app warns that audio then leaves the device. The local model stays loaded as the backup.
 3. **Decide: command or answer.** A take is a command **only if the whole take is a command phrase** ("next question", "अगला प्रश्न", "ಮುಂದಿನ ಪ್ರಶ್ನೆ"). "Next, we add 5 to both sides" is an answer. Rules: [src/lib/commands.ts](src/lib/commands.ts).
@@ -148,13 +150,42 @@ The invigilator can download:
 - Speak maths in short parts. Use "end root", "end power", "end fraction" to close long groups.
 - Each part shows the exact words heard, so a reviewer can find speech-to-text errors.
 
+## Hardware
+
+Whisper always reads 30 s of audio for each piece, so a short answer costs about the same as a long one. Without a graphics card, the app uses one processor thread.
+
+Measured on an Intel i5-1135G7 (4 cores, 2020), one thread, ONNX Runtime Web 1.22 in Node:
+
+| | Encoder time for each piece | Memory of the speech worker |
+| --- | --- | --- |
+| Whisper base (Kannada, Telugu) | 3.4 s | 540 MB (Telugu) |
+| Whisper small (English, Hindi, Tamil) | 8.4 s | 935 MB (English) |
+
+English cuts answers into pieces of 28 s, and the other languages into pieces of 10 s. Estimated wait after a 28 s answer, without a graphics card: English about 10 s, Telugu about 11 s, Kannada 12–15 s, Hindi and Tamil about 28 s.
+
+| Path | RAM (minimum / advised) | First download |
+| --- | --- | --- |
+| English, Telugu (processor) | 4 GB / 8 GB | about 350–375 MB |
+| Kannada, Tamil (processor) | 6 GB / 8 GB | about 455–600 MB |
+| Hindi (processor) | 8 GB / 12 GB | about 605 MB |
+| Whisper large v3 turbo (graphics card) | 8 GB / 16 GB, and 2–4 GB graphics memory | about 870–1065 MB |
+
+- Processor: 4 cores with AVX2 (2020 or newer) is the minimum. Apple M1 or AMD Zen 3 is better.
+- Graphics card path: WebGPU with `shader-f16` (Chrome or Edge 113 or later). For example Intel Iris Xe, Apple M1, NVIDIA GTX 1650.
+- Browser: WebAssembly SIMD is necessary (Chrome 91, Firefox 89, Safari 16.4 or later).
+- Phones and 4 GB Chromebooks: the processor path is too slow, and the browser can close the tab. Use Sarvam and the system voices on these devices.
+- The memory figures for Hindi, Kannada and Tamil, and all waits for a full answer, are estimates.
+
 ## Security and privacy
 
 - By default no server receives audio or text. All processing is in the browser.
-- No secret keys are needed. No accounts. No tracking. The optional Sarvam key is typed by the helper, kept only in that browser, and sent only to api.sarvam.ai.
+- No secret keys are needed. No accounts. No tracking. The optional Sarvam key is typed by the helper, kept only in that browser tab (sessionStorage, deleted when the tab closes), and sent only to api.sarvam.ai.
 - A strict Content Security Policy allows only this site, Hugging Face (model download) and api.sarvam.ai (only used when turned on).
 - The Docker image runs nginx as a non-root user, with a read-only file system and no Linux capabilities.
 - Exam files from teachers are checked for type and size before use.
+- The LaTeX answer sheet writes out TeX commands that read or write files (`\input`, `\write`, `\catcode` and others) as visible text, so compiling it is safe.
+- Voice models from repositories that one person owns are pinned to a tested commit.
+- If the browser cannot save the exam (storage full or blocked), the app shows a warning on the screen.
 
 See [SECURITY.md](SECURITY.md).
 
