@@ -7,6 +7,7 @@ import {
   type AutomaticSpeechRecognitionPipeline,
 } from '@huggingface/transformers';
 import { isLocalModel, type SttRequest, type SttResponse, type SttModelId } from './types';
+import { degenerate, mainDevice, plans, salvage, type Plan } from './sttplan';
 import { splitAtPauses, windowSeconds } from './windows';
 
 env.allowLocalModels = false;
@@ -36,43 +37,6 @@ async function hasWebGpu(): Promise<{ ok: boolean; f16: boolean }> {
   } catch {
     return { ok: false, f16: false };
   }
-}
-
-type Device = 'webgpu' | 'wasm';
-type Plan = { device: Device | Record<string, Device>; dtype: Record<string, string> };
-const mainDevice = (p: Plan): Device => (typeof p.device === 'string' ? p.device : p.device.encoder_model);
-
-// Pick number formats per model. Bigger formats are more accurate but download more.
-function plans(model: SttModelId, gpu: { ok: boolean; f16: boolean }, preferGpu: boolean): Plan[] {
-  // This site serves only one format of its own models: full-precision encoder, 8-bit decoder.
-  // It is fast enough on the processor (Telugu base: under 1 s per answer).
-  if (isLocalModel(model)) {
-    const cpu: Plan = { device: 'wasm', dtype: { encoder_model: 'fp32', decoder_model_merged: 'q8' } };
-    // Tested: the 8-bit decoder is slow on WebGPU (4 s per answer). Encoder on the GPU, decoder on the processor.
-    return preferGpu && gpu.ok ? [{ device: { encoder_model: 'webgpu', decoder_model_merged: 'wasm' }, dtype: cpu.dtype }, cpu] : [cpu];
-  }
-  const wasm: Plan = {
-    device: 'wasm',
-    dtype: model.includes('base') ? { encoder_model: 'fp32', decoder_model_merged: 'q8' } : { encoder_model: 'q8', decoder_model_merged: 'q8' },
-  };
-  if (!preferGpu || !gpu.ok) return [wasm];
-  const out: Plan[] = [];
-  if (model.includes('medium')) {
-    out.push({ device: 'webgpu', dtype: { encoder_model: 'fp16', decoder_model_merged: 'q4' } });
-    return out;
-  }
-  if (model.includes('large')) {
-    if (gpu.f16) out.push({ device: 'webgpu', dtype: { encoder_model: 'q4f16', decoder_model_merged: 'q4f16' } });
-    out.push({ device: 'webgpu', dtype: { encoder_model: 'q4', decoder_model_merged: 'q4' } });
-  } else {
-    // Fine-tunes give garbage with a half-precision encoder on WebGPU. Use full precision for them.
-    const fineTune = !model.startsWith('onnx-community/whisper-small') && !model.startsWith('onnx-community/whisper-base');
-    if (gpu.f16 && !fineTune) out.push({ device: 'webgpu', dtype: { encoder_model: 'fp16', decoder_model_merged: model.includes('small') ? 'q4' : 'fp16' } });
-    out.push({ device: 'webgpu', dtype: { encoder_model: 'fp32', decoder_model_merged: model.includes('small') ? 'q4' : 'fp32' } });
-  }
-  // The large model is too slow on the processor. Other models can fall back to it.
-  if (!model.includes('large')) out.push(wasm);
-  return out;
 }
 
 async function tryLoad(model: SttModelId, plan: Plan) {
@@ -167,11 +131,6 @@ async function decode(audio: Float32Array, lang: string, english: boolean, promp
   return a.tokenizer.decode(seq.slice(prefix.length), { skip_special_tokens: true }).replace(/\uFFFD+$/u, '');
 }
 
-/** Whisper can fall into a loop ("ददददद...") or cut a character in half. Detect that. */
-function degenerate(text: string): boolean {
-  return /\uFFFD/.test(text) || /(.)\1{7,}/u.test(text) || /(\S+(?:\s+\S+){0,3})(?:\s+\1){3,}/u.test(text);
-}
-
 // Only the original OpenAI models were trained with text prompts. Fine-tunes can break with one.
 const PROMPTABLE = /^onnx-community\/whisper-(large-v3-turbo|small|small\.en|base\.en)$/;
 
@@ -198,8 +157,10 @@ async function transcribe(id: number, audio: Float32Array, lang: string, prompt?
     if (!text) {
       text = await decode(piece, lang, english);
       if (degenerate(text)) {
-        console.warn('Whisper output looked broken; dropped:', text.slice(0, 80));
-        text = '';
+        // Keep the words before the loop. Dropping the whole piece lost real answers ("100000000").
+        const kept = salvage(text);
+        console.warn('Whisper output looked broken; kept:', kept.slice(0, 80), 'from:', text.slice(0, 80));
+        text = kept;
       }
     }
     if (text.trim()) parts.push(text.trim());
