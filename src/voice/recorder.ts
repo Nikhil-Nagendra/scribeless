@@ -13,8 +13,16 @@ export interface Recording {
 }
 
 export interface ListenOptions {
-  /** End the take after this much silence (ms). Students pause to think, so answers use a long value. */
-  silenceMs?: number;
+  /**
+   * End the take after this much silence (ms). Students pause to think, so answers use a long value.
+   * A function is read again on each frame, so a listen that is already open can follow the question.
+   */
+  silenceMs?: number | (() => number);
+  /**
+   * True while the app speaks. Then only a loud, long sound starts a take (the student talks over the
+   * voice), and the app's own voice is not learned as room noise. Echo cancellation removes most of it.
+   */
+  strict?: () => boolean;
   /** Give up when no speech starts in this time (ms). 0 = wait forever. */
   noSpeechMs?: number;
   /** Cut a long take at a short pause after this many seconds, so each part fits one Whisper window. */
@@ -35,10 +43,14 @@ export class Vad {
   voicedFrames = 0;
   private warm = 0;
   private frameMs: number;
-  private silenceMs: number;
-  constructor(frameMs: number, silenceMs: number, floor?: number) {
+  private silenceMs: () => number;
+  private strict: () => boolean;
+  /** The take started while the app spoke (see strict). */
+  startedStrict = false;
+  constructor(frameMs: number, silenceMs: number | (() => number), floor?: number, strict: () => boolean = () => false) {
     this.frameMs = frameMs;
-    this.silenceMs = silenceMs;
+    this.silenceMs = typeof silenceMs === 'number' ? () => silenceMs : silenceMs;
+    this.strict = strict;
     // A floor from the last take means the room is already measured.
     if (floor !== undefined) {
       this.floor = floor;
@@ -53,14 +65,17 @@ export class Vad {
       this.warm++;
       return null;
     }
-    const on = Math.max(0.012, this.floor * 3.5);
     const off = Math.max(0.008, this.floor * 2.2);
     if (!this.speaking) {
-      // Learn the room noise only while nobody speaks.
-      this.floor = this.floor * 0.97 + Math.min(rms, 0.05) * 0.03;
+      const strict = this.strict();
+      // While the app speaks: a loud sound for 300 ms (the old barge-in rule). Otherwise 60 ms of speech.
+      const on = strict ? Math.max(0.05, this.floor * 8) : Math.max(0.012, this.floor * 3.5);
+      // Learn the room noise only while nobody speaks, the app included.
+      if (!strict) this.floor = this.floor * 0.97 + Math.min(rms, 0.05) * 0.03;
       this.above = rms > on ? this.above + 1 : 0;
-      if (this.above * this.frameMs >= 60) {
+      if (this.above * this.frameMs >= (strict ? 300 : 60)) {
         this.speaking = true;
+        this.startedStrict = strict;
         this.below = 0;
         this.voicedFrames = this.above;
         return 'start';
@@ -71,7 +86,7 @@ export class Vad {
       this.below = 0;
       this.voicedFrames++;
     } else this.below++;
-    if (this.below * this.frameMs >= this.silenceMs) {
+    if (this.below * this.frameMs >= this.silenceMs()) {
       this.speaking = false;
       this.above = 0;
       return 'end';
@@ -351,9 +366,12 @@ export class Recorder {
     if (this.active || this.frameHook) throw new Error('The microphone is busy');
     const rate = this.ctx!.sampleRate;
     const frameMs = (1024 / rate) * 1000;
-    const vad = new Vad(frameMs, o.silenceMs ?? 1800, this.floor);
+    const vad = new Vad(frameMs, o.silenceMs ?? 1800, this.floor, o.strict);
     const pre: Float32Array[] = [];
     const PRE = Math.ceil(400 / frameMs);
+    // A take that starts over the app's voice keeps only the loud frames that started it, so the app's
+    // own words (echo) before them do not go to speech-to-text.
+    const PRE_STRICT = Math.ceil(350 / frameMs);
     const take: Float32Array[] = [];
     const startedAt = performance.now();
     return new Promise<Recording | null>((resolve, reject) => {
@@ -389,7 +407,7 @@ export class Recorder {
           return;
         }
         if (ev === 'start') {
-          take.push(...pre);
+          take.push(...(vad.startedStrict ? pre.slice(-PRE_STRICT) : pre));
           pre.length = 0;
           o.onSpeechStart?.();
         }

@@ -115,3 +115,46 @@ describe('Vad at real frame sizes (1024 samples)', () => {
     });
   }
 });
+
+describe('Vad strict mode (the app is speaking)', () => {
+  const frameMs = (1024 / 48000) * 1000;
+  const run = (vad: Vad, rms: number, ms: number) => {
+    const ev: string[] = [];
+    for (let t = 0; t < ms; t += frameMs) {
+      const e = vad.push(rms);
+      if (e) ev.push(e);
+    }
+    return ev;
+  };
+
+  it('ignores normal speech level while the app speaks (echo of its own voice)', () => {
+    let speaking = true;
+    const vad = new Vad(frameMs, 1000, 0.004, () => speaking);
+    expect(run(vad, 0.03, 1000)).toEqual([]);
+    speaking = false;
+    expect(run(vad, 0.03, 200)).toEqual(['start']);
+    expect(vad.startedStrict).toBe(false);
+  });
+
+  it('starts on a loud sound of 300 ms while the app speaks (the student talks over it)', () => {
+    const vad = new Vad(frameMs, 1000, 0.004, () => true);
+    expect(run(vad, 0.1, 250)).toEqual([]);
+    expect(run(vad, 0.1, 100)).toEqual(['start']);
+    expect(vad.startedStrict).toBe(true);
+  });
+
+  it('does not learn the app voice as room noise', () => {
+    const vad = new Vad(frameMs, 1000, 0.004, () => true);
+    run(vad, 0.04, 2000);
+    expect(vad.floor).toBeCloseTo(0.004);
+  });
+
+  it('reads silenceMs again on each frame', () => {
+    let pause = 5000;
+    const vad = new Vad(frameMs, () => pause, 0.004);
+    run(vad, 0.1, 200);
+    expect(run(vad, 0.001, 1000)).toEqual([]);
+    pause = 500;
+    expect(run(vad, 0.001, 50)).toEqual(['end']);
+  });
+});

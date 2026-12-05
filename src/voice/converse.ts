@@ -1,5 +1,8 @@
 // Turn-taking. The app speaks, then listens. The student speaks, then the app writes.
 // Hands-free by default: a voice detector finds the start and the end of speech.
+// The microphone listens all the time: also while the app speaks and while it writes. When the student
+// talks over the voice, the voice stops and the take keeps the first words. A take that ends while the
+// app is busy waits in a queue for the next hear().
 // The keys are only a fallback: hold Space to force an answer take, hold Ctrl to force a command take.
 import { earcons, getStt, live, recorder, speaker } from './instance';
 import { sarvamTranscribe } from './sarvam';
@@ -79,14 +82,28 @@ export type TurnState = 'idle' | 'listening' | 'hearing' | 'writing' | 'speaking
 
 type Waiter = { resolve: (h: Heard | null) => void; opts: HearOptions };
 
-class Turns {
+/** The listen that is open now. `heard` is true once the student started to speak in it. */
+type Armed = { ac: AbortController; heard: boolean };
+
+/** After the voice stops, keep the strict rule this long, so its last sound (echo) does not start a take. */
+const ECHO_TAIL_MS = 300;
+
+export class Turns {
   private waiter: Waiter | null = null;
-  private vad: AbortController | null = null;
+  private armed: Armed | null = null;
+  /** Cancels a wait for the microphone (ensureMic). */
+  private micAc: AbortController | null = null;
   private manual: 'answer' | 'command' | null = null;
-  private queued: { rec: Recording; kind: 'answer' | 'command' } | null = null;
+  /** Takes that ended while nobody waited (the app was speaking or writing). Oldest first. */
+  private queued: { rec: Recording; kind?: 'answer' | 'command' }[] = [];
   private spoke = false;
+  /** A take is being written now. Takes that end meanwhile wait in the queue. */
+  private writing = false;
   /** The student spoke over the voice. Skip further speech until we listen. */
   private barged = false;
+  /** The app is speaking now, or stopped less than ECHO_TAIL_MS ago. */
+  private speaking = false;
+  private quietAt = 0;
   onState: ((s: TurnState) => void) | null = null;
   onHeard: ((text: string) => void) | null = null;
   /** A take ended and goes to speech-to-text now. Save its audio, so a crash does not lose it. */
@@ -153,40 +170,112 @@ class Turns {
     return !signal.aborted;
   }
 
+  /** True while only a loud, long sound may start a take (the app speaks, or just stopped). */
+  private strict = () => this.speaking || performance.now() < this.quietAt;
+
   /** Speak, and remember to give the "listening" tick next time. */
   async say(text: string): Promise<void> {
     if (this.barged) return;
     this.onState?.('speaking');
     this.spoke = true;
-    // Barge-in: if the student starts talking, stop the voice and listen to them.
-    const ac = new AbortController();
-    if (live.settings.bargeIn) {
-      recorder.watch({
-        signal: ac.signal,
-        onLoud: () => {
-          this.barged = true;
-          speaker.stop();
+    this.speaking = true;
+    // Barge-in: keep listening while the voice speaks. A take that starts now stops the voice.
+    // With barge-in off, close a listen that has heard nothing, so the app's voice is not recorded.
+    if (live.settings.bargeIn) this.arm();
+    else if (this.armed && !this.armed.heard) {
+      this.armed.ac.abort();
+      this.armed = null;
+    }
+    try {
+      await speaker.say(text);
+    } finally {
+      this.speaking = false;
+      this.quietAt = performance.now() + ECHO_TAIL_MS;
+    }
+    if (!this.armed?.heard) this.onState?.('idle');
+  }
+
+  /**
+   * Open a listen if none is open. It stays open until a take ends, then the next one opens.
+   * It never asks for the microphone itself (ensureMic speaks, and say() calls this).
+   */
+  private arm() {
+    if (this.armed || this.manual || !recorder.isOpen || this.micLost) return;
+    // Without barge-in, listen only while a hear() waits (the old turn-taking).
+    if (!live.settings.bargeIn && !this.waiter) return;
+    const a: Armed = { ac: new AbortController(), heard: false };
+    this.armed = a;
+    void this.listenOnce(a);
+  }
+
+  private async listenOnce(a: Armed) {
+    let rec: Recording | null = null;
+    try {
+      rec = await recorder.listen({
+        // Read on each frame, so a listen opened during the voice follows the next question's pause.
+        silenceMs: () => this.waiter?.opts.silenceMs ?? live.settings.pauseMs,
+        strict: this.strict,
+        signal: a.ac.signal,
+        onSpeechStart: () => {
+          a.heard = true;
+          if (this.speaking) {
+            // The student talks over the voice: stop it and skip what the app still wanted to say.
+            this.barged = true;
+            speaker.stop();
+          } else earcons.heard();
+          this.onState?.('hearing');
+        },
+        onNoise: () => {
+          if (!this.speaking) this.onState?.('listening');
         },
       });
+    } catch (e) {
+      if (this.armed === a) this.armed = null;
+      // Unplugged before the student said anything: tell them, wait, and listen again.
+      if (a.ac.signal.aborted) return;
+      if (e instanceof MicLostError) {
+        this.micLost = true;
+        if (this.waiter) void this.startVad();
+        return;
+      }
+      // Another error (the audio system refused). Try again soon, so a waiting hear() does not hang.
+      console.warn('Listening failed; trying again', e);
+      setTimeout(() => {
+        if (this.waiter) void this.startVad();
+      }, 500);
+      return;
     }
-    await speaker.say(text);
-    ac.abort();
-    this.onState?.('idle');
+    if (this.armed === a) this.armed = null;
+    if (a.ac.signal.aborted || this.manual || !rec) return;
+    if (this.waiter && !this.writing) await this.deliver(rec);
+    else {
+      this.queued.push({ rec });
+      // Keep listening: the student may go on while the app is busy.
+      this.arm();
+    }
   }
 
   /** Wait for the student to speak. Resolves with the words, or null when cancelled or timed out. */
   hear(opts: HearOptions = {}): Promise<Heard | null> {
-    this.cancel();
+    this.dropWaiter();
     const barged = this.barged;
     this.barged = false;
     if (barged) this.spoke = false; // They are already talking: no "your turn" tone, no gap.
     return new Promise((resolve) => {
-      this.waiter = { resolve, opts };
-      if (this.queued) {
-        const q = this.queued;
-        this.queued = null;
-        void this.deliver(q.rec, q.kind);
-      } else if (!this.manual) void this.startVad();
+      const w: Waiter = { resolve, opts };
+      this.waiter = w;
+      if (opts.noSpeechMs) {
+        setTimeout(() => {
+          if (this.waiter === w && !this.armed?.heard && !this.queued.length) {
+            this.waiter = null;
+            this.onState?.('idle');
+            w.resolve(null);
+          }
+        }, opts.noSpeechMs);
+      }
+      const q = this.queued.shift();
+      if (q) void this.deliver(q.rec, q.kind);
+      else if (!this.manual) void this.startVad();
     });
   }
 
@@ -196,59 +285,41 @@ class Turns {
     return this.hear(opts);
   }
 
-  /** Stop waiting. The pending hear() resolves null. */
-  cancel() {
-    this.vad?.abort();
-    this.vad = null;
+  /** The pending hear() resolves null. The open listen goes on. */
+  private dropWaiter() {
     const w = this.waiter;
     this.waiter = null;
     w?.resolve(null);
   }
 
+  /** Stop listening and waiting. The pending hear() resolves null, and queued takes are dropped. */
+  cancel() {
+    this.armed?.ac.abort();
+    this.armed = null;
+    this.micAc?.abort();
+    this.micAc = null;
+    this.queued = [];
+    this.dropWaiter();
+  }
+
   private async startVad() {
     const w = this.waiter;
     if (!w) return;
-    const ac = new AbortController();
-    this.vad = ac;
-    if (!(await this.ensureMic(ac.signal)) || this.waiter !== w || ac.signal.aborted) return;
-    if (this.spoke) {
+    if (!this.armed) {
+      this.micAc?.abort();
+      const ac = new AbortController();
+      this.micAc = ac;
+      if (!(await this.ensureMic(ac.signal)) || this.waiter !== w || ac.signal.aborted) return;
+    }
+    if (this.spoke && !this.armed?.heard) {
       this.spoke = false;
       // Short gap, so the end of our own voice is not heard as speech.
       await new Promise((r) => setTimeout(r, 200));
-      if (ac.signal.aborted) return;
-      earcons.listening();
+      if (this.waiter !== w) return;
+      if (!this.armed?.heard) earcons.listening();
     }
-    this.onState?.('listening');
-    let rec: Recording | null = null;
-    try {
-      rec = await recorder.listen({
-        silenceMs: w.opts.silenceMs ?? live.settings.pauseMs,
-        noSpeechMs: w.opts.noSpeechMs ?? 0,
-        signal: ac.signal,
-        onSpeechStart: () => {
-          earcons.heard();
-          this.onState?.('hearing');
-        },
-        onNoise: () => this.onState?.('listening'),
-      });
-    } catch (e) {
-      rec = null;
-      // Unplugged before the student said anything: tell them, wait, and listen again.
-      if (e instanceof MicLostError && !ac.signal.aborted && this.waiter === w) {
-        this.micLost = true;
-        if (this.vad === ac) this.vad = null;
-        return void this.startVad();
-      }
-    }
-    if (this.vad === ac) this.vad = null;
-    if (ac.signal.aborted || this.manual || this.waiter !== w) return;
-    if (!rec) {
-      // Timed out with no speech.
-      this.waiter = null;
-      this.onState?.('idle');
-      return w.resolve(null);
-    }
-    await this.deliver(rec);
+    if (!this.armed?.heard) this.onState?.('listening');
+    this.arm();
   }
 
   private async deliver(rec: Recording, forced?: 'answer' | 'command') {
@@ -256,17 +327,22 @@ class Turns {
     if (!w) return;
     this.onState?.('writing');
     if (!forced) earcons.stop();
+    // Listen while the app writes: speech-to-text can take several seconds without a graphics card.
+    if (live.settings.bargeIn) this.arm();
     try {
       this.onTake?.(rec);
     } catch {
       /* saving is best effort */
     }
     let r: { text: string; ms: number; engine: string } | null = null;
+    this.writing = true;
     try {
       r = await transcribe(rec, w.opts);
     } catch (e) {
       console.warn('Speech-to-text failed', e);
       earcons.error();
+    } finally {
+      this.writing = false;
     }
     if (this.waiter !== w) return;
     if (!r) {
@@ -274,12 +350,14 @@ class Turns {
         this.waiter = null;
         return w.resolve({ text: '', rec, ms: 0, forced, engine: '' });
       }
-      // Noise, not words. Listen again, silently.
+      // Noise, not words. A take that came meanwhile goes next; else listen again, silently.
+      const q = this.queued.shift();
+      if (q) return void this.deliver(q.rec, q.kind);
       return void this.startVad();
     }
     this.waiter = null;
     this.onHeard?.(r.text);
-    this.onState?.('idle');
+    if (!this.armed?.heard) this.onState?.('idle');
     w.resolve({ ...r, rec, forced });
   }
 
@@ -288,8 +366,8 @@ class Turns {
     if (this.manual) return;
     speaker.stop();
     this.manual = kind;
-    this.vad?.abort();
-    this.vad = null;
+    this.armed?.ac.abort();
+    this.armed = null;
     try {
       await recorder.start();
       if (kind === 'command') earcons.command();
@@ -313,11 +391,15 @@ class Turns {
     this.manual = null;
     if (cancel) {
       if (this.waiter) void this.startVad();
+      else this.arm();
       return;
     }
     earcons.stop();
-    if (this.waiter) await this.deliver(rec, kind);
-    else this.queued = { rec, kind };
+    if (this.waiter && !this.writing) await this.deliver(rec, kind);
+    else {
+      this.queued.push({ rec, kind });
+      this.arm();
+    }
   }
 
   get manualKind() {
