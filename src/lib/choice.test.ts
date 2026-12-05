@@ -68,6 +68,15 @@ describe('matchChoice: letter, number or value', () => {
     expect(matchChoice('option 1', TRIG, TRIG_SPOKEN)).toEqual({ index: 0 });
     expect(matchChoice('option D', TRIG, TRIG_SPOKEN)).toEqual({ index: 3 });
   });
+  it('takes an option said in full, with "and", "of" or "the" in it', () => {
+    const AB = ['A only', 'B only', 'Both A and B', 'Neither A nor B'];
+    const ABOVE = ['Mitochondria', 'Nucleus', 'All of the above', 'None of the above'];
+    expect(matchChoice('both A and B', AB)).toEqual({ index: 2 });
+    expect(matchChoice('Both A and B.', AB)).toEqual({ index: 2 });
+    expect(matchChoice('B', AB)).toEqual({ index: 1 });
+    expect(matchChoice('All of the above.', ABOVE)).toEqual({ index: 2 });
+    expect(matchChoice('none of the above', ABOVE)).toEqual({ index: 3 });
+  });
   it('gives null for an unclear reply', () => {
     expect(matchChoice('it is a cell', UNITS)).toBeNull();
   });

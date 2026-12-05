@@ -109,9 +109,11 @@ const containsRun = (hay: string[], needle: string[]) => {
  * Two options that match equally give null, never a guess.
  */
 export function matchOptionValue(raw: string, options: string[], spoken?: (string | undefined)[]): number | null {
-  const said = valueWords(raw).filter((w) => !FILLERS.has(w) && !MOVE_ON.has(w));
+  const keep = (w: string) => !FILLERS.has(w) && !MOVE_ON.has(w);
+  const said = valueWords(raw).filter(keep);
   if (!said.length) return null;
-  const opts = options.map((o, i) => valueWords(spoken?.[i] ?? o));
+  // The same words are dropped from the options, so "Both A and B" and "None of the above" match as said.
+  const opts = options.map((o, i) => valueWords(spoken?.[i] ?? o).filter(keep));
   const score = (o: string[]) => {
     if (!o.length) return 0;
     if (said.join(' ') === o.join(' ')) return 3;
