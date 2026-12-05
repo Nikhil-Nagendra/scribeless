@@ -37,6 +37,18 @@ export interface Session {
   answers: Record<string, Part[]>;
   removed: Record<string, Part[]>;
   log: LogEntry[];
+  /**
+   * The take that is being written now. Its audio is saved before speech-to-text runs, so if the
+   * page closes mid-way the app can write it again from the saved audio.
+   */
+  pending?: PendingTake;
+}
+
+export interface PendingTake {
+  q: string;
+  audioKey: string;
+  at: number;
+  seconds: number;
 }
 
 const KEY = 'scribeless.session.v1';
@@ -76,14 +88,28 @@ export function loadSession(): Session | null {
     if (!raw) return null;
     const s = JSON.parse(raw) as Session;
     if (s.version !== 1 || !s.exam?.questions) return null;
-    // A part that was in progress when the page closed has no text. Mark it.
-    for (const parts of Object.values(s.answers)) {
-      for (const p of parts) if (p.status === 'writing') p.status = 'error';
-    }
-    return s;
+    return reviveSession(s);
   } catch {
     return null;
   }
+}
+
+/**
+ * Make a session read from storage safe to continue. A part that was in progress has no text,
+ * so mark it. Keep `pending`: its audio can be written again. Pure; tested.
+ */
+export function reviveSession(s: Session): Session {
+  for (const parts of Object.values(s.answers)) {
+    for (const p of parts) if (p.status === 'writing') p.status = 'error';
+  }
+  if (s.pending && !s.exam.questions.some((q) => q.id === s.pending?.q)) delete s.pending;
+  if (s.current < 0 || s.current >= s.exam.questions.length) s.current = 0;
+  return s;
+}
+
+/** True when this exam screen continues an exam that was already open (a reload or a crash). */
+export function isComeback(s: Session): boolean {
+  return s.log.some((l) => l.action !== 'start');
 }
 
 export function answerPlain(parts: Part[]): string {

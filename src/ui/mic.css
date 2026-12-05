@@ -1,0 +1,42 @@
+/* Microphone choice and test on the setup page, and the microphone warning in the exam. */
+.mic-test {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  margin-top: var(--s3);
+}
+.mic-meter {
+  flex: 1;
+  height: 0.9rem;
+  border-radius: 999px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  overflow: hidden;
+}
+.mic-meter span {
+  display: block;
+  height: 100%;
+  width: 0;
+  background: var(--ok);
+  transition: width 60ms linear;
+}
+.mic-status {
+  margin: var(--s3) 0 0;
+  min-height: 1.4em;
+}
+.mic-status.good {
+  color: var(--ok);
+  font-weight: 650;
+}
+.mic-status.bad {
+  color: var(--rec);
+  font-weight: 650;
+}
+.statuslight.mic-off {
+  border-color: var(--rec);
+  color: var(--rec);
+  background: var(--warn-bg);
+}
+.statuslight.mic-off .orb {
+  background: var(--rec);
+}

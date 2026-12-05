@@ -1,7 +1,8 @@
 import { useEffect, useRef } from 'react';
 
 export type Line = { who: 'app' | 'you'; text: string };
-export type TurnState = 'idle' | 'listening' | 'hearing' | 'writing' | 'speaking' | 'manual-answer' | 'manual-command';
+import type { TurnState } from '../voice/converse';
+export type { TurnState };
 
 const LABEL: Record<TurnState, string> = {
   idle: 'Ready',
@@ -11,6 +12,7 @@ const LABEL: Record<TurnState, string> = {
   writing: 'Writing…',
   'manual-answer': 'Recording answer (Space)',
   'manual-command': 'Recording command (Ctrl)',
+  'mic-off': 'Microphone not working. The answers are saved.',
 };
 
 /** Big status light. The student hears tones; a sighted helper sees this. */

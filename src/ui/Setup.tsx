@@ -9,12 +9,15 @@ import { KOKORO_VOICES, getStt, hasWebGpu, live, recorder, speaker, sttModelFor,
 import { preload } from '../voice/loader';
 import type { Progress } from '../voice/engine';
 import { LoadCard } from './LoadCard';
+import { MicPanel } from './MicPanel';
 
 interface Props {
   settings: Settings;
   onSettings: (s: Settings) => void;
   onStart: (exam: Exam, student: { name: string; candidate: string }) => void;
   announce: (msg: string, speak?: boolean) => Promise<void>;
+  /** A saved exam exists. Then Enter resumes it, so Start does not take the focus. */
+  hasSaved?: boolean;
 }
 
 const pct = (p: Progress | null) => (p && p.total ? Math.min(100, Math.round((p.loaded / p.total) * 100)) : 0);
@@ -58,7 +61,7 @@ function Slider(p: { label: string; value: number; show: string; spoken: string;
   );
 }
 
-export function Setup({ settings, onSettings, onStart, announce }: Props) {
+export function Setup({ settings, onSettings, onStart, announce, hasSaved }: Props) {
   const [name, setName] = useState('');
   // On wide screens the voice settings show next to the main steps, so open them at the start.
   const [advOpen, setAdvOpen] = useState(() => typeof matchMedia === 'function' && matchMedia('(min-width: 1100px)').matches);
@@ -159,8 +162,8 @@ export function Setup({ settings, onSettings, onStart, announce }: Props) {
             <span className="chip">{langInfo(settings.lang).native}</span>
           </span>
         </p>
-        <button className="primary big" autoFocus onClick={start} disabled={state === 'loading'}>
-          {state === 'loading' ? 'Starting…' : 'Start (Enter), then just talk'}
+        <button className="primary big" autoFocus={!hasSaved} onClick={start} disabled={state === 'loading'}>
+          {state === 'loading' ? 'Starting…' : hasSaved ? 'Start a new exam, then just talk' : 'Start (Enter), then just talk'}
         </button>
         {prog?.total && pct(prog) < 100 && (
           <LoadCard
@@ -250,6 +253,8 @@ export function Setup({ settings, onSettings, onStart, announce }: Props) {
           </label>
         </div>
       </section>
+
+      <MicPanel micId={settings.micId} onMic={(v) => set('micId', v)} />
       </div>
 
       <div className="col-side">
@@ -260,8 +265,8 @@ export function Setup({ settings, onSettings, onStart, announce }: Props) {
       >
         <summary>
           <h2>
-            <span className="num" aria-hidden="true">4</span>
-            <span className="sr-only">4. </span>Voice and speech models
+            <span className="num" aria-hidden="true">5</span>
+            <span className="sr-only">5. </span>Voice and speech models
           </h2>
           <span className="chev" aria-hidden="true" />
         </summary>

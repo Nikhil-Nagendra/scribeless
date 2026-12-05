@@ -35,6 +35,8 @@ export interface Settings {
   /** Stop the voice when the student talks over it. */
   bargeIn: boolean;
   largeText: boolean;
+  /** Microphone the helper chose (deviceId). Empty = the system default. */
+  micId: string;
 }
 
 export const KOKORO_VOICES: { id: string; label: string }[] = [
@@ -69,6 +71,7 @@ export function defaultSettings(): Settings {
     askLanguage: true,
     bargeIn: true,
     largeText: false,
+    micId: '',
   };
 }
 
@@ -100,3 +103,6 @@ export function saveSettings(s: Settings) {
 
 /** Settings the voice loop reads at run time. App keeps it in sync. */
 export const live: { settings: Settings } = { settings: defaultSettings() };
+
+// Open the remembered microphone. If it is not plugged in, the recorder uses the system default.
+if (typeof localStorage !== 'undefined') recorder.deviceId = loadSettings().micId;

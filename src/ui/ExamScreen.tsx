@@ -8,9 +8,10 @@ import { matchCommand, type CommandMatch } from '../lib/commands';
 import { matchOption, matchTrueFalse, optionLetter } from '../lib/options';
 import { t, type MsgKey } from '../lib/i18n';
 import { questionKind } from '../exam/types';
-import { turns, type Heard } from '../voice/converse';
+import { transcribe, turns, type Heard } from '../voice/converse';
 import { earcons, live, recorder, speaker, type Settings } from '../voice/instance';
-import { getAudio, putAudio, type Part, type Session } from '../store/session';
+import { decodeWav, recordingFrom, TARGET_RATE } from '../voice/recorder';
+import { getAudio, isComeback, putAudio, type Part, type Session } from '../store/session';
 import { renderMath, renderQuestionHtml } from '../store/export';
 import { useTurnKeys } from './useTurnKeys';
 import { Chat, StatusLight, type Line, type TurnState } from './Chat';
@@ -49,6 +50,9 @@ export function ExamScreen({ session, update, onFinish }: Props) {
   const warned = useRef(new Set<number>());
   const audioEl = useRef<HTMLAudioElement | null>(null);
   const done = useRef(false);
+  // A reload or a crash brings the student back here. Say so, and say that nothing is lost.
+  // Read once from the first render, so a second effect run (React strict mode) does not change it.
+  const [back] = useState(() => isComeback(session));
 
   const L = () => live.settings.lang;
   const T = (k: MsgKey, v?: Record<string, string | number>) => t(L(), k, v);
@@ -238,11 +242,14 @@ export function ExamScreen({ session, update, onFinish }: Props) {
       sttMs: h.ms,
       model: h.engine,
     };
-    void putAudio(part.audioKey, h.rec.wav);
+    // The audio of this take is already saved (see onTake). Use it, do not save it twice.
+    if (s.pending?.q === qid) part.audioKey = s.pending.audioKey;
+    else void putAudio(part.audioKey, h.rec.wav);
     mutate((x) => {
       const old = x.answers[qid] ?? [];
       return {
         ...x,
+        pending: undefined,
         answers: { ...x.answers, [qid]: replace ? [part] : [...old, part] },
         removed: replace && old.length ? { ...x.removed, [qid]: [...(x.removed[qid] ?? []), ...old] } : x.removed,
         log: [...x.log, { t: Date.now(), action: 'write', q: qid, detail: h.text }],
@@ -287,18 +294,84 @@ export function ExamScreen({ session, update, onFinish }: Props) {
     else earcons.saved();
   };
 
+  /** Forget the take in progress (it was written, or it was a command or noise). */
+  const clearPending = () => {
+    if (sref.current.pending) mutate((x) => ({ ...x, pending: undefined }));
+  };
+
+  /**
+   * The page closed while a take was being written. Its audio is saved. Write it now,
+   * so the student does not lose what they said. If that fails, keep the audio for the helper.
+   */
+  const recoverPending = async () => {
+    const p = sref.current.pending;
+    if (!p) return;
+    const blob = await getAudio(p.audioKey);
+    if (!blob) return clearPending();
+    await say(T('recovering'));
+    try {
+      const { pcm, rate } = decodeWav(await blob.arrayBuffer());
+      if (rate !== TARGET_RATE) throw new Error(`Unexpected sample rate ${rate}`);
+      const rec = recordingFrom(pcm);
+      const r = await transcribe(rec, { prompt: speakQuestion(cur().text, cur().spoken) });
+      addLog('recover', r?.text ?? '');
+      if (r && p.q === cur().id) await handle({ ...r, rec });
+      else if (r) savePart({ ...r, rec }, { raw: r.text, pieces: [{ kind: 'text', text: r.text }], plain: r.text, latex: r.text, warnings: [] });
+    } catch (e) {
+      console.error(e);
+      // Keep the recording as a part the helper can find and play.
+      const bad: Part = {
+        id: uid(),
+        at: p.at,
+        mode: sref.current.mode,
+        status: 'error',
+        raw: '',
+        pieces: [],
+        plain: '',
+        latex: '',
+        warnings: ['Not written: the page closed while writing. The audio is saved.'],
+        audioKey: p.audioKey,
+        seconds: p.seconds,
+        sttMs: 0,
+        model: '',
+      };
+      mutate((x) => ({ ...x, answers: { ...x.answers, [p.q]: [...(x.answers[p.q] ?? []), bad] }, log: [...x.log, { t: Date.now(), action: 'recover-failed', q: p.q }] }));
+      await say(T('sttFailed'));
+    } finally {
+      clearPending();
+    }
+  };
+
   // The conversation loop.
   useEffect(() => {
     let alive = true;
+    addLog('open', back ? 'comeback' : undefined);
     turns.onState = setState;
     recorder.onLevel = setLevel;
+    turns.onNotice = (text) => log({ who: 'app', text });
+    // Save the audio of each take before it is written. A crash while writing then loses nothing.
+    turns.onTake = (rec) => {
+      const s = sref.current;
+      const qid = cur().id;
+      const audioKey = `${s.exam.id}/${qid}/${Date.now()}`;
+      void putAudio(audioKey, rec.wav);
+      mutate((x) => ({ ...x, pending: { q: qid, audioKey, at: Date.now(), seconds: Math.round(rec.seconds * 10) / 10 } }));
+    };
     const promptFor = () => {
       const q = cur();
       const last = doneParts().at(-1)?.raw ?? '';
       return `${speakQuestion(q.text, q.spoken)} ${last}`.slice(-600);
     };
     const timer = setTimeout(async () => {
-      await say(T('timerStarted'));
+      if (back) {
+        const s = sref.current;
+        await say(T('welcomeBack', { n: s.current + 1, total: s.exam.questions.length }));
+        try {
+          await recoverPending();
+        } catch (e) {
+          console.error(e);
+        }
+      } else await say(T('timerStarted'));
       await readQuestion();
       while (alive && !done.current) {
         const p = pending.current;
@@ -317,6 +390,8 @@ export function ExamScreen({ session, update, onFinish }: Props) {
           console.error(e);
           earcons.error();
           await say(T('sttFailed'));
+        } finally {
+          clearPending();
         }
       }
     });
@@ -325,6 +400,8 @@ export function ExamScreen({ session, update, onFinish }: Props) {
       alive = false;
       turns.cancel();
       turns.onState = null;
+      turns.onTake = null;
+      turns.onNotice = null;
       recorder.onLevel = null;
       speaker.stop();
     };

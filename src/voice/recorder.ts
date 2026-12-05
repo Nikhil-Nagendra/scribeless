@@ -84,6 +84,38 @@ export class Vad {
   }
 }
 
+/** Why the microphone is not working. Each has its own spoken message. */
+export type MicProblem = 'denied' | 'missing' | 'busy' | 'lost' | 'other';
+
+/** Sort a getUserMedia error into a problem the student can be told about. Pure; tested. */
+export function micProblem(e: unknown): MicProblem {
+  const name = (e as { name?: string } | null)?.name ?? '';
+  if (name === 'NotAllowedError' || name === 'PermissionDeniedError' || name === 'SecurityError') return 'denied';
+  if (name === 'NotFoundError' || name === 'DevicesNotFoundError' || name === 'OverconstrainedError') return 'missing';
+  if (name === 'NotReadableError' || name === 'TrackStartError' || name === 'AbortError') return 'busy';
+  if (name === 'MicLostError') return 'lost';
+  return 'other';
+}
+
+/**
+ * Microphone settings for dictation. Echo cancellation keeps the app's own voice out of the
+ * recording when the student uses speakers. Noise suppression helps in a noisy hall. Auto gain
+ * lifts a quiet voice on a cheap microphone. Pure; tested.
+ */
+export function audioConstraints(deviceId?: string): MediaTrackConstraints {
+  const c: MediaTrackConstraints = { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true };
+  if (deviceId) c.deviceId = { exact: deviceId };
+  return c;
+}
+
+/** Error thrown when the open microphone goes away (unplugged, or taken by the system). */
+export class MicLostError extends Error {
+  name = 'MicLostError';
+  constructor() {
+    super('The microphone was disconnected');
+  }
+}
+
 export class Recorder {
   private ctx: AudioContext | null = null;
   private stream: MediaStream | null = null;
@@ -95,6 +127,17 @@ export class Recorder {
   private frameHook: ((buf: Float32Array) => void) | null = null;
   private floor: number | undefined;
   onLevel: ((rms: number) => void) | null = null;
+  /** The microphone the helper chose. Empty = the system default. */
+  deviceId = '';
+  /** The chosen microphone was missing, so the system default is open instead. */
+  usingFallback = false;
+  /** Name of the open microphone (empty until the browser has permission). */
+  label = '';
+  private taps = new Set<(rms: number, peak: number) => void>();
+  private lostHooks = new Set<() => void>();
+  private watching = false;
+  /** Called when the open microphone stops (unplugged). The recorder is closed; init() opens it again. */
+  onLost: (() => void) | null = null;
 
   get recording() {
     return this.active;
@@ -113,16 +156,53 @@ export class Recorder {
     return this.opening;
   }
 
+  get isOpen() {
+    return this.ctx !== null;
+  }
+
+  private async getStream(): Promise<MediaStream> {
+    const md = navigator.mediaDevices;
+    if (!md?.getUserMedia) throw Object.assign(new Error('This browser cannot use a microphone here'), { name: 'NotFoundError' });
+    this.usingFallback = false;
+    if (this.deviceId) {
+      try {
+        return await md.getUserMedia({ audio: audioConstraints(this.deviceId) });
+      } catch (e) {
+        // The chosen microphone is not plugged in. Use the system default so the exam can go on.
+        if (micProblem(e) !== 'missing') throw e;
+        this.usingFallback = true;
+      }
+    }
+    return md.getUserMedia({ audio: audioConstraints() });
+  }
+
   private async open(): Promise<void> {
-    this.stream = await navigator.mediaDevices.getUserMedia({
-      audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+    const stream = await this.getStream();
+    this.stream = stream;
+    const track = stream.getAudioTracks()[0];
+    this.label = track?.label ?? '';
+    track?.addEventListener('ended', () => {
+      if (this.stream === stream) this.lose();
     });
+    this.watchDevices();
     this.ctx = new AudioContext({ latencyHint: 'interactive' });
     await this.ctx.audioWorklet.addModule(`${import.meta.env.BASE_URL}recorder-worklet.js`);
     this.source = this.ctx.createMediaStreamSource(this.stream);
     this.node = new AudioWorkletNode(this.ctx, 'recorder-processor');
     this.node.port.onmessage = (e: MessageEvent<Float32Array>) => {
       const buf = e.data;
+      if (this.taps.size) {
+        let s = 0;
+        let peak = 0;
+        for (let i = 0; i < buf.length; i++) {
+          const v = buf[i];
+          s += v * v;
+          const a = v < 0 ? -v : v;
+          if (a > peak) peak = a;
+        }
+        const rms = Math.sqrt(s / buf.length);
+        for (const t of this.taps) t(rms, peak);
+      }
       this.frameHook?.(buf);
       if (!this.active) return;
       if (this.length + buf.length > MAX_SECONDS * (this.ctx?.sampleRate ?? 48000)) return;
@@ -141,7 +221,72 @@ export class Recorder {
     this.node.connect(mute).connect(this.ctx.destination);
   }
 
+  /** The microphone stopped. Close everything so the next init() opens it again, and tell listeners. */
+  private lose() {
+    this.active = false;
+    this.stream?.getTracks().forEach((t) => t.stop());
+    this.stream = null;
+    void this.ctx?.close().catch(() => undefined);
+    this.ctx = null;
+    this.node = null;
+    this.source = null;
+    this.opening = null;
+    for (const h of [...this.lostHooks]) h();
+    this.frameHook = null;
+    this.onLost?.();
+  }
+
+  /** Watch for microphones plugged in or out. */
+  private watchDevices() {
+    const md = navigator.mediaDevices;
+    if (this.watching || !md?.addEventListener) return;
+    this.watching = true;
+    md.addEventListener('devicechange', () => void this.checkDevices());
+  }
+
+  private async checkDevices() {
+    if (!this.stream) return;
+    const track = this.stream.getAudioTracks()[0];
+    const id = track?.getSettings?.().deviceId;
+    let list: MediaDeviceInfo[] = [];
+    try {
+      list = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'audioinput');
+    } catch {
+      return;
+    }
+    // Some browsers do not end the track when the device goes. Check the list too.
+    if (track?.readyState === 'ended' || (id && id !== 'default' && list.length && !list.some((d) => d.deviceId === id))) return this.lose();
+    // The chosen microphone came back while we use the default: switch back at the next quiet moment.
+    if (this.usingFallback && this.deviceId && list.some((d) => d.deviceId === this.deviceId)) this.switchWanted = true;
+  }
+
+  private switchWanted = false;
+
+  /** Choose a microphone. An open microphone changes at the next quiet moment. */
+  setDevice(id: string) {
+    if (id === this.deviceId) return;
+    this.deviceId = id;
+    if (!this.ctx) return;
+    if (this.active || this.frameHook) this.switchWanted = true;
+    else void this.close();
+  }
+
+  /** Reopen with the chosen microphone when nothing is recording. */
+  private async maybeSwitch() {
+    if (!this.switchWanted || this.active || this.frameHook) return;
+    this.switchWanted = false;
+    await this.close();
+  }
+
+  /** Get each frame's level (rms and peak), for a level meter. Returns a function that stops it. */
+  tap(fn: (rms: number, peak: number) => void): () => void {
+    if (this.ctx?.state === 'suspended') void this.ctx.resume();
+    this.taps.add(fn);
+    return () => void this.taps.delete(fn);
+  }
+
   async start(): Promise<void> {
+    await this.maybeSwitch();
     await this.init();
     if (this.ctx?.state === 'suspended') await this.ctx.resume();
     this.chunks = [];
@@ -149,9 +294,9 @@ export class Recorder {
     this.active = true;
   }
 
-  async stop(): Promise<Recording> {
+  async stop(sampleRate?: number): Promise<Recording> {
     this.active = false;
-    const rate = this.ctx?.sampleRate ?? 48000;
+    const rate = sampleRate ?? this.ctx?.sampleRate ?? 48000;
     const raw = new Float32Array(this.length);
     let off = 0;
     for (const c of this.chunks) {
@@ -161,14 +306,7 @@ export class Recorder {
     this.chunks = [];
     this.length = 0;
     const pcm = rate === TARGET_RATE ? raw : await resample(raw, rate, TARGET_RATE);
-    const { trimmed, speechSeconds, peak } = trimSilence(pcm, TARGET_RATE);
-    return {
-      pcm16k: normalize(trimmed, peak),
-      wav: encodeWav(pcm, TARGET_RATE),
-      seconds: pcm.length / TARGET_RATE,
-      speechSeconds,
-      peak,
-    };
+    return recordingFrom(pcm);
   }
 
   /**
@@ -207,6 +345,7 @@ export class Recorder {
    * Returns null when no speech came, or when the signal aborts.
    */
   async listen(o: ListenOptions = {}): Promise<Recording | null> {
+    await this.maybeSwitch();
     await this.init();
     if (this.ctx?.state === 'suspended') await this.ctx.resume();
     if (this.active || this.frameHook) throw new Error('The microphone is busy');
@@ -217,20 +356,24 @@ export class Recorder {
     const PRE = Math.ceil(400 / frameMs);
     const take: Float32Array[] = [];
     const startedAt = performance.now();
-    return new Promise<Recording | null>((resolve) => {
+    return new Promise<Recording | null>((resolve, reject) => {
       let done = false;
-      const finish = async (keep: boolean) => {
+      const finish = async (keep: boolean, lost = false) => {
         if (done) return;
         done = true;
         if (Number.isFinite(vad.floor)) this.floor = Math.max(0.002, Math.min(0.05, vad.floor));
         this.frameHook = null;
         o.signal?.removeEventListener('abort', onAbort);
-        if (!keep) return resolve(null);
+        this.lostHooks.delete(onLost);
+        if (!keep) return lost ? reject(new MicLostError()) : resolve(null);
         this.chunks = take;
         this.length = take.reduce((n, c) => n + c.length, 0);
-        resolve(await this.stop());
+        resolve(await this.stop(rate));
       };
       const onAbort = () => void finish(false);
+      // Unplugged in the middle of a take: keep what the student already said.
+      const onLost = () => void finish(vad.speaking && vad.voicedFrames * frameMs >= 200, true);
+      this.lostHooks.add(onLost);
       o.signal?.addEventListener('abort', onAbort);
       if (o.signal?.aborted) return void finish(false);
       this.frameHook = (buf) => {
@@ -266,12 +409,47 @@ export class Recorder {
     });
   }
 
-  /** Stop the microphone fully. */
+  /** Stop the microphone fully. The next init() opens it again. */
   async close() {
     this.active = false;
-    this.stream?.getTracks().forEach((t) => t.stop());
-    await this.ctx?.close();
+    const s = this.stream;
+    const c = this.ctx;
+    this.stream = null;
     this.ctx = null;
+    this.node = null;
+    this.source = null;
+    this.opening = null;
+    s?.getTracks().forEach((t) => t.stop());
+    await c?.close().catch(() => undefined);
+  }
+
+  /**
+   * Wait until the microphone opens. Try again when a device is plugged in, when the permission
+   * changes, and every few seconds. Rejects only when the signal aborts.
+   */
+  async waitForMic(signal: AbortSignal, everyMs = 3000): Promise<void> {
+    const md = navigator.mediaDevices;
+    while (!signal.aborted) {
+      try {
+        await this.init();
+        return;
+      } catch {
+        /* still missing */
+      }
+      if (signal.aborted) break;
+      await new Promise<void>((resolve) => {
+        const done = () => {
+          clearTimeout(timer);
+          md?.removeEventListener?.('devicechange', done);
+          signal.removeEventListener('abort', done);
+          resolve();
+        };
+        const timer = setTimeout(done, everyMs);
+        md?.addEventListener?.('devicechange', done);
+        signal.addEventListener('abort', done);
+      });
+    }
+    throw new DOMException('Aborted', 'AbortError');
   }
 }
 
@@ -328,6 +506,43 @@ export function trimSilence(pcm: Float32Array, rate: number) {
   const a = Math.max(0, first - pad) * frame;
   const b = Math.min(pcm.length, (last + 1 + pad) * frame);
   return { trimmed: pcm.slice(a, b), speechSeconds: voiced * 0.02, peak };
+}
+
+/** Build a take from 16 kHz audio: trimmed and louder for speech-to-text, full for review. */
+export function recordingFrom(pcm: Float32Array): Recording {
+  const { trimmed, speechSeconds, peak } = trimSilence(pcm, TARGET_RATE);
+  return {
+    pcm16k: normalize(trimmed, peak),
+    wav: encodeWav(pcm, TARGET_RATE),
+    seconds: pcm.length / TARGET_RATE,
+    speechSeconds,
+    peak,
+  };
+}
+
+/** Read the samples back from a WAV that encodeWav made (16-bit mono). Pure; tested. */
+export function decodeWav(buf: ArrayBuffer): { pcm: Float32Array; rate: number } {
+  const v = new DataView(buf);
+  const tag = (o: number) => String.fromCharCode(v.getUint8(o), v.getUint8(o + 1), v.getUint8(o + 2), v.getUint8(o + 3));
+  if (buf.byteLength < 44 || tag(0) !== 'RIFF' || tag(8) !== 'WAVE') throw new Error('Not a WAV file');
+  let off = 12;
+  let rate = TARGET_RATE;
+  while (off + 8 <= buf.byteLength) {
+    const id = tag(off);
+    const size = v.getUint32(off + 4, true);
+    if (id === 'fmt ') rate = v.getUint32(off + 12, true);
+    if (id === 'data') {
+      const n = Math.floor(Math.min(size, buf.byteLength - off - 8) / 2);
+      const pcm = new Float32Array(n);
+      for (let i = 0; i < n; i++) {
+        const x = v.getInt16(off + 8 + i * 2, true);
+        pcm[i] = x < 0 ? x / 0x8000 : x / 0x7fff;
+      }
+      return { pcm, rate };
+    }
+    off += 8 + size + (size & 1);
+  }
+  throw new Error('No audio in the WAV file');
 }
 
 function normalize(pcm: Float32Array, peak: number): Float32Array {

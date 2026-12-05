@@ -90,13 +90,16 @@ export default function App() {
                   A saved session exists: <strong>{session.exam.title}</strong>
                   {session.student.name && ` for ${session.student.name}`}.
                 </p>
-                <button onClick={() => void resume()}>Resume saved session</button>
+                {/* After a reload or a crash, Enter resumes. It must never start a new exam over the saved one. */}
+                <button autoFocus onClick={() => void resume()}>
+                  Resume saved session (Enter)
+                </button>
                 <button className="danger" onClick={clear}>
                   Delete saved session
                 </button>
               </div>
             )}
-            <Setup settings={settings} onSettings={setSettings} onStart={start} announce={announce} />
+            <Setup settings={settings} onSettings={setSettings} onStart={start} announce={announce} hasSaved={!!session} />
             <p className="center">
               <button className="link" onClick={() => setShowRules((v) => !v)} aria-expanded={showRules}>
                 {showRules ? 'Hide' : 'Show'} the spoken maths rules

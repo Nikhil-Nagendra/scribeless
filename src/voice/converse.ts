@@ -3,8 +3,21 @@
 // The keys are only a fallback: hold Space to force an answer take, hold Ctrl to force a command take.
 import { earcons, getStt, live, recorder, speaker } from './instance';
 import { sarvamTranscribe } from './sarvam';
-import type { Recording } from './recorder';
+import { MicLostError, micProblem, type MicProblem, type Recording } from './recorder';
 import { SCRIPT_PROMPT } from './types';
+import { t, type MsgKey } from '../lib/i18n';
+
+/** What the student hears for each microphone problem. Each says what happened and what to do. */
+export const MIC_MESSAGE: Record<MicProblem, MsgKey> = {
+  denied: 'micDenied',
+  missing: 'micMissing',
+  busy: 'micBusy',
+  lost: 'micLost',
+  other: 'micMissing',
+};
+
+/** How often the problem is said again while the app waits for the microphone. */
+const MIC_REPEAT_MS = 30000;
 
 export interface Heard {
   text: string;
@@ -62,6 +75,8 @@ export async function transcribe(rec: Recording, o: HearOptions = {}): Promise<{
   return c ? { text: c, ms, engine: stt.model ?? 'whisper' } : null;
 }
 
+export type TurnState = 'idle' | 'listening' | 'hearing' | 'writing' | 'speaking' | 'manual-answer' | 'manual-command' | 'mic-off';
+
 type Waiter = { resolve: (h: Heard | null) => void; opts: HearOptions };
 
 class Turns {
@@ -72,8 +87,71 @@ class Turns {
   private spoke = false;
   /** The student spoke over the voice. Skip further speech until we listen. */
   private barged = false;
-  onState: ((s: 'idle' | 'listening' | 'hearing' | 'writing' | 'speaking' | 'manual-answer' | 'manual-command') => void) | null = null;
+  onState: ((s: TurnState) => void) | null = null;
   onHeard: ((text: string) => void) | null = null;
+  /** A take ended and goes to speech-to-text now. Save its audio, so a crash does not lose it. */
+  onTake: ((rec: Recording) => void) | null = null;
+  /** Something the app said by itself (a microphone message). Screens show it in the conversation. */
+  onNotice: ((text: string) => void) | null = null;
+  /** The microphone problem now, or null when it works. */
+  onMic: ((p: MicProblem | null) => void) | null = null;
+  /** The open microphone went away. The next take first tells the student what happened. */
+  private micLost = false;
+
+  constructor() {
+    recorder.onLost = () => {
+      this.micLost = true;
+    };
+  }
+
+  private async notice(key: MsgKey) {
+    const text = t(live.settings.lang, key);
+    this.onNotice?.(text);
+    await this.say(text);
+  }
+
+  /**
+   * Make sure the microphone is open before a take. When it is not, tell the student what happened
+   * and what to do, wait until it works again, then say so. Returns false when cancelled.
+   */
+  private async ensureMic(signal: AbortSignal): Promise<boolean> {
+    if (recorder.isOpen && !this.micLost) return true;
+    try {
+      await recorder.init();
+    } catch (e) {
+      return this.micDown(e, signal);
+    }
+    if (this.micLost) {
+      this.micLost = false;
+      // Unplugged, but another microphone opened at once.
+      await this.notice(recorder.usingFallback ? 'micFallback' : 'micBack');
+    }
+    return !signal.aborted;
+  }
+
+  private async micDown(e: unknown, signal: AbortSignal): Promise<boolean> {
+    let p = micProblem(e);
+    if (this.micLost && (p === 'missing' || p === 'other')) p = 'lost';
+    this.onMic?.(p);
+    this.onState?.('mic-off');
+    let opened = false;
+    const wait = recorder.waitForMic(signal).then(
+      () => void (opened = true),
+      () => undefined,
+    );
+    while (!signal.aborted && !opened) {
+      earcons.error();
+      await this.notice(MIC_MESSAGE[p]);
+      if (opened || signal.aborted) break;
+      this.onState?.('mic-off');
+      await Promise.race([wait, new Promise((r) => setTimeout(r, MIC_REPEAT_MS))]);
+    }
+    if (!opened) return false;
+    this.micLost = false;
+    this.onMic?.(null);
+    await this.notice(recorder.usingFallback ? 'micFallback' : 'micBack');
+    return !signal.aborted;
+  }
 
   /** Speak, and remember to give the "listening" tick next time. */
   async say(text: string): Promise<void> {
@@ -132,6 +210,7 @@ class Turns {
     if (!w) return;
     const ac = new AbortController();
     this.vad = ac;
+    if (!(await this.ensureMic(ac.signal)) || this.waiter !== w || ac.signal.aborted) return;
     if (this.spoke) {
       this.spoke = false;
       // Short gap, so the end of our own voice is not heard as speech.
@@ -152,8 +231,14 @@ class Turns {
         },
         onNoise: () => this.onState?.('listening'),
       });
-    } catch {
+    } catch (e) {
       rec = null;
+      // Unplugged before the student said anything: tell them, wait, and listen again.
+      if (e instanceof MicLostError && !ac.signal.aborted && this.waiter === w) {
+        this.micLost = true;
+        if (this.vad === ac) this.vad = null;
+        return void this.startVad();
+      }
     }
     if (this.vad === ac) this.vad = null;
     if (ac.signal.aborted || this.manual || this.waiter !== w) return;
@@ -171,6 +256,11 @@ class Turns {
     if (!w) return;
     this.onState?.('writing');
     if (!forced) earcons.stop();
+    try {
+      this.onTake?.(rec);
+    } catch {
+      /* saving is best effort */
+    }
     let r: { text: string; ms: number; engine: string } | null = null;
     try {
       r = await transcribe(rec, w.opts);
@@ -215,6 +305,8 @@ class Turns {
     const kind = this.manual;
     if (!kind || !recorder.recording) {
       this.manual = null;
+      // The microphone went away during the key take. Go back to hands-free listening.
+      if (kind && this.waiter) void this.startVad();
       return;
     }
     const rec = await recorder.stop();
