@@ -1409,3 +1409,36 @@ kbd {
 #main > p.center {
   margin: var(--s5) 0;
 }
+
+/* ============================================================
+   Offline status
+   ============================================================ */
+.offline {
+  display: flex;
+  width: fit-content;
+  max-width: 100%;
+  align-items: center;
+  gap: var(--s2);
+  margin: 0 0 var(--s3);
+  padding: var(--s1) var(--s3);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--muted);
+  font-size: 0.9em;
+}
+.offline:empty {
+  display: none;
+}
+.offline.ready {
+  color: var(--ok);
+  border-color: currentColor;
+  font-weight: 600;
+}
+.offline-dot {
+  width: 0.6rem;
+  height: 0.6rem;
+  border-radius: 50%;
+  background: currentColor;
+  flex: none;
+}

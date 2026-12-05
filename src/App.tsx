@@ -3,9 +3,10 @@ import { Setup } from './ui/Setup';
 import { ExamScreen } from './ui/ExamScreen';
 import { Finish } from './ui/Finish';
 import { RulesHelp } from './ui/RulesHelp';
+import { OfflineStatus } from './ui/OfflineStatus';
 import { Talk } from './ui/Talk';
 import { loadVoices } from './voice/loader';
-import { live as voiceLive, loadSettings, saveSettings, speaker, getStt, type Settings } from './voice/instance';
+import { live as voiceLive, loadSettings, saveSettings, speaker, getStt, sttModelFor, type Settings } from './voice/instance';
 import { clearAudio, loadSession, newSession, saveSession, type Session } from './store/session';
 import type { Exam } from './exam/types';
 
@@ -82,6 +83,7 @@ export default function App() {
         {live}
       </div>
       <div id="main">
+        {settings.sttEngine === 'local' && (phase === 'setup' || phase === 'talk') && <OfflineStatus lang={settings.lang} model={sttModelFor(settings, settings.lang)} />}
         {phase === 'setup' && (
           <>
             {session && (

@@ -11,7 +11,12 @@ export interface LoadReport {
 
 /** Start downloads early (when the page opens), so Start is fast. No microphone needed. */
 export function preload(s: Settings) {
-  getStt().load(sttModelFor(s, s.lang), s.preferGpu).catch(() => undefined);
+  const t0 = performance.now();
+  getStt()
+    .load(sttModelFor(s, s.lang), s.preferGpu)
+    // Load time, for checking cold (download) against warm (saved) starts: performance.getEntriesByName('scribeless:stt-load').
+    .then(() => performance.measure('scribeless:stt-load', { start: t0 }))
+    .catch(() => undefined);
   if (s.ttsEngine === 'kokoro') speaker.loadKokoro(s.preferGpu).catch(() => undefined);
 }
 

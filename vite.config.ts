@@ -1,6 +1,9 @@
 import react from '@vitejs/plugin-react';
 import { defineConfig, type Plugin } from 'vite';
 import { fileURLToPath } from 'node:url';
+import { createHash } from 'node:crypto';
+import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { join, relative, sep } from 'node:path';
 
 // Content Security Policy. Models load from Hugging Face. All code loads from this site.
 export const CSP = [
@@ -28,11 +31,48 @@ function cspMeta(): Plugin {
   };
 }
 
+// Service worker for offline use. After the build, list every app-shell file in dist and write dist/sw.js.
+// Models (dist/models) and test clips (dist/__test) are left out: transformers.js caches models itself.
+function pwa(): Plugin {
+  let outDir = 'dist';
+  return {
+    name: 'scribeless-sw',
+    apply: 'build',
+    configResolved(c) {
+      outDir = c.build.outDir;
+    },
+    closeBundle() {
+      const skip = ['models', '__test', 'sw.js'];
+      // Left out of the install download, but saved on first use by the service worker:
+      // the bundler's spare copy of the ONNX Runtime wasm (the app loads ort/ instead) and the
+      // KaTeX .ttf/.woff fonts (every current browser takes .woff2).
+      const lazy = (rel: string) => /^assets\/ort-wasm/.test(rel) || /\.(ttf|woff)$/.test(rel);
+      const files: string[] = [];
+      const walk = (dir: string) => {
+        for (const name of readdirSync(dir)) {
+          const full = join(dir, name);
+          const rel = relative(outDir, full).split(sep).join('/');
+          if (skip.some((s) => rel === s || rel.startsWith(`${s}/`))) continue;
+          if (statSync(full).isDirectory()) walk(full);
+          else if (!lazy(rel)) files.push(rel);
+        }
+      };
+      walk(outDir);
+      files.sort();
+      const hash = createHash('sha256');
+      for (const f of files) hash.update(f).update(readFileSync(join(outDir, f)));
+      const template = readFileSync(fileURLToPath(new URL('./scripts/sw-template.js', import.meta.url)), 'utf8');
+      const sw = template.replace('__VERSION__', hash.digest('hex').slice(0, 12)).replace('__FILES__', JSON.stringify(files));
+      writeFileSync(join(outDir, 'sw.js'), sw);
+    },
+  };
+}
+
 const stub = fileURLToPath(new URL('./src/shims/empty.ts', import.meta.url));
 
 export default defineConfig({
   base: process.env.BASE_PATH || '/',
-  plugins: [react(), cspMeta()],
+  plugins: [react(), cspMeta(), pwa()],
   resolve: {
     alias: { 'fs/promises': stub, path: stub },
   },

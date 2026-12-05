@@ -1,0 +1,19 @@
+{
+  "name": "Scribeless: write your exam by voice",
+  "short_name": "Scribeless",
+  "description": "Write an exam by voice. Verbatim speech-to-text with spoken maths to LaTeX. Works offline after the first visit.",
+  "id": "./",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f2f0ea",
+  "theme_color": "#0b57d0",
+  "lang": "en",
+  "categories": ["education", "accessibility"],
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
+    { "src": "favicon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}
