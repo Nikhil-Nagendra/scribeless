@@ -174,14 +174,19 @@ export function ExamScreen({ session, update, onFinish }: Props) {
     if (!blob) return;
     speaker.stop();
     audioEl.current?.pause();
-    const a = new Audio(URL.createObjectURL(blob));
+    const url = URL.createObjectURL(blob);
+    const a = new Audio(url);
     audioEl.current = a;
     await new Promise<void>((r) => {
-      a.onended = () => {
-        URL.revokeObjectURL(a.src);
+      // Free the URL on every way out (end, pause, error, play refused). Before, only "ended" freed it.
+      const done = () => {
+        URL.revokeObjectURL(url);
         r();
       };
-      void a.play().catch(() => r());
+      a.onended = done;
+      a.onpause = done;
+      a.onerror = done;
+      void a.play().catch(done);
     });
   };
 

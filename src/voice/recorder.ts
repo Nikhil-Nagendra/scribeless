@@ -458,7 +458,8 @@ async function resample(input: Float32Array, from: number, to: number): Promise<
   const outLen = Math.ceil((input.length * to) / from);
   const off = new OfflineAudioContext(1, outLen, to);
   const buf = off.createBuffer(1, input.length, from);
-  buf.copyToChannel(new Float32Array(input), 0);
+  // copyToChannel copies the samples, so no extra copy is needed.
+  buf.copyToChannel(input as Float32Array<ArrayBuffer>, 0);
   const src = off.createBufferSource();
   src.buffer = buf;
   src.connect(off.destination);
@@ -489,7 +490,9 @@ export function trimSilence(pcm: Float32Array, rate: number) {
   if (n === 0) return { trimmed: pcm, speechSeconds: 0, peak };
   // Noise floor: the quietest 10% of frames.
   const sorted = Array.from(rms).sort((a, b) => a - b);
-  const floor = sorted[Math.floor(n * 0.1)] ?? 0;
+  // Cap it: with no silence in the take, the quietest frames are speech, and the old threshold
+  // (3 x speech) removed the whole answer. A capped floor can keep some noise, but never loses speech.
+  const floor = Math.min(0.01, sorted[Math.floor(n * 0.1)] ?? 0);
   const threshold = Math.max(0.006, floor * 3);
   let first = -1;
   let last = -1;
@@ -508,11 +511,13 @@ export function trimSilence(pcm: Float32Array, rate: number) {
   return { trimmed: pcm.slice(a, b), speechSeconds: voiced * 0.02, peak };
 }
 
-/** Build a take from 16 kHz audio: trimmed and louder for speech-to-text, full for review. */
+/** Build a take from 16 kHz audio: trimmed and louder for speech-to-text, full for review. Pure; tested. */
 export function recordingFrom(pcm: Float32Array): Recording {
   const { trimmed, speechSeconds, peak } = trimSilence(pcm, TARGET_RATE);
+  // trimSilence returns a new array, except for audio shorter than one frame. Change only a new array,
+  // because `pcm` also goes into the WAV.
   return {
-    pcm16k: normalize(trimmed, peak),
+    pcm16k: trimmed === pcm ? normalize(pcm, peak) : normalize(trimmed, peak, true),
     wav: encodeWav(pcm, TARGET_RATE),
     seconds: pcm.length / TARGET_RATE,
     speechSeconds,
@@ -545,10 +550,11 @@ export function decodeWav(buf: ArrayBuffer): { pcm: Float32Array; rate: number }
   throw new Error('No audio in the WAV file');
 }
 
-function normalize(pcm: Float32Array, peak: number): Float32Array {
+/** Make quiet audio louder (at most 8 times). With inPlace, change `pcm` and save one copy. Pure; tested. */
+export function normalize(pcm: Float32Array, peak: number, inPlace = false): Float32Array {
   if (peak <= 0 || peak > 0.5) return pcm;
   const g = Math.min(8, 0.9 / peak);
-  const out = new Float32Array(pcm.length);
+  const out = inPlace ? pcm : new Float32Array(pcm.length);
   for (let i = 0; i < pcm.length; i++) out[i] = pcm[i] * g;
   return out;
 }
