@@ -5,8 +5,19 @@ import { sarvamSpeak } from './sarvam';
 
 export type Progress = { loaded: number; total: number };
 
+/** The part of Worker that SttClient uses. Tests give a fake. */
+export interface WorkerLike {
+  onmessage: ((e: MessageEvent) => void) | null;
+  onerror: ((e: ErrorEvent) => void) | null;
+  onmessageerror: ((e: MessageEvent) => void) | null;
+  postMessage(msg: unknown, transfer?: Transferable[]): void;
+  terminate(): void;
+}
+
+const sttWorker = (): WorkerLike => new Worker(new URL('./stt.worker.ts', import.meta.url), { type: 'module' });
+
 export class SttClient {
-  private worker: Worker;
+  private worker!: WorkerLike;
   private nextId = 1;
   private pending = new Map<number, { resolve: (t: { text: string; ms: number }) => void; reject: (e: Error) => void }>();
   private queue: Promise<unknown> = Promise.resolve();
@@ -14,10 +25,18 @@ export class SttClient {
   device: 'webgpu' | 'wasm' | null = null;
   onProgress: ((p: Progress) => void) | null = null;
   private loadWaiter: { resolve: () => void; reject: (e: Error) => void } | null = null;
+  private makeWorker: () => WorkerLike;
 
-  constructor() {
-    this.worker = new Worker(new URL('./stt.worker.ts', import.meta.url), { type: 'module' });
-    this.worker.onmessage = (e: MessageEvent<SttResponse>) => {
+  constructor(makeWorker: () => WorkerLike = sttWorker) {
+    this.makeWorker = makeWorker;
+    this.spawn();
+  }
+
+  private spawn() {
+    const w = this.makeWorker();
+    this.worker = w;
+    w.onmessage = (e: MessageEvent<SttResponse>) => {
+      if (this.worker !== w) return;
       const m = e.data;
       if (m.type === 'progress') this.onProgress?.(m);
       else if (m.type === 'ready') {
@@ -39,6 +58,39 @@ export class SttClient {
         }
       }
     };
+    // The worker crashed (for example out of memory). Without this, every waiting call hangs and the
+    // conversation stops. Fail the calls, and start a new worker. The next load() loads the model again.
+    w.onerror = (e: ErrorEvent) => {
+      e.preventDefault?.();
+      if (this.worker === w) this.crashed(new Error(`The speech worker stopped (${e.message || 'unknown error'}). Loading it again.`));
+    };
+    w.onmessageerror = () => {
+      if (this.worker === w) this.crashed(new Error('The speech worker sent a message that could not be read.'));
+    };
+  }
+
+  /** The last model asked for. After a crash, the client loads it again by itself. */
+  private wanted: { model: SttModelId; preferGpu: boolean } | null = null;
+
+  private crashed(err: Error) {
+    // Load again only when the model was ready. A crash during the load would only crash again (a loop).
+    const wasReady = this.model !== null;
+    this.restart(err);
+    this.loading = null;
+    const w = this.wanted;
+    if (w && wasReady) this.load(w.model, w.preferGpu).catch(() => undefined);
+  }
+
+  /** Stop the worker, fail every waiting call, and start a clean worker. */
+  private restart(err: Error) {
+    this.worker.terminate();
+    for (const p of this.pending.values()) p.reject(err);
+    this.pending.clear();
+    this.loadWaiter?.reject(err);
+    this.loadWaiter = null;
+    this.model = null;
+    this.device = null;
+    this.spawn();
   }
 
   private loading: { key: string; p: Promise<void> } | null = null;
@@ -46,9 +98,13 @@ export class SttClient {
   /** Load a model. Calls with the same model share one load (preload on page open, then Start). */
   load(model: SttModelId, preferGpu: boolean): Promise<void> {
     const key = `${model}|${preferGpu}`;
+    this.wanted = { model, preferGpu };
     if (this.loading?.key === key) return this.loading.p;
     const run = () =>
       new Promise<void>((resolve, reject) => {
+        // Another model is loaded. The worker cannot give its memory back (the WebAssembly heap does not
+        // shrink), so start a new worker. This frees about 1 GB after a change from Hindi to English.
+        if (this.model && this.model !== model) this.restart(new Error('The speech model changed'));
         this.loadWaiter = { resolve, reject };
         this.worker.postMessage({ type: 'load', model, preferGpu });
       });
@@ -64,13 +120,16 @@ export class SttClient {
 
   /** Transcribe one take. Calls run one at a time, in order. */
   transcribe(audio: Float32Array, lang = 'en', prompt?: string): Promise<{ text: string; ms: number }> {
-    const run = () =>
-      new Promise<{ text: string; ms: number }>((resolve, reject) => {
+    const run = async () => {
+      // After a crash the model loads again. Wait for it instead of failing this take.
+      if (!this.model && this.loading) await this.loading.p.catch(() => undefined);
+      return new Promise<{ text: string; ms: number }>((resolve, reject) => {
         if (!this.model) return reject(new Error('Speech model is not loaded'));
         const id = this.nextId++;
         this.pending.set(id, { resolve, reject });
         this.worker.postMessage({ type: 'transcribe', id, audio, lang, prompt }, [audio.buffer]);
       });
+    };
     const job = this.queue.then(run, run);
     this.queue = job.catch(() => undefined);
     return job;
@@ -180,8 +239,23 @@ export class Speaker {
 
   private startKokoro(preferGpu: boolean): Promise<void> {
     if (!this.worker) {
-      this.worker = new Worker(new URL('./tts.worker.ts', import.meta.url), { type: 'module' });
-      this.worker.onmessage = (e: MessageEvent<TtsResponse>) => this.onMessage(e.data);
+      const w = new Worker(new URL('./tts.worker.ts', import.meta.url), { type: 'module' });
+      this.worker = w;
+      w.onmessage = (e: MessageEvent<TtsResponse>) => this.onMessage(e.data);
+      // The voice worker crashed. Use the system voice from now on, so speech never hangs.
+      w.onerror = (e) => {
+        e.preventDefault();
+        if (this.worker !== w) return;
+        console.warn('Kokoro voice stopped; using the system voice', e.message);
+        w.terminate();
+        this.worker = null;
+        this.kokoroReady = false;
+        this.kokoroLoading = null;
+        this.engine = 'system';
+        this.loadWaiter?.reject(new Error('The voice worker stopped'));
+        this.loadWaiter = null;
+        if (this.currentId) this.systemSay(this.currentId, this.currentText, 'en');
+      };
     }
     return new Promise((resolve, reject) => {
       this.loadWaiter = { resolve, reject };
@@ -204,11 +278,30 @@ export class Speaker {
 
   private startMms(lang: Lang): Promise<void> {
     if (!this.mms) {
-      this.mms = new Worker(new URL('./mms.worker.ts', import.meta.url), { type: 'module' });
-      this.mms.onmessage = (e: MessageEvent<MmsResponse>) => {
+      const w = new Worker(new URL('./mms.worker.ts', import.meta.url), { type: 'module' });
+      this.mms = w;
+      // The voice worker crashed. Fail what waits; useMms() is then false, so the system voice speaks.
+      w.onerror = (e) => {
+        e.preventDefault();
+        if (this.mms !== w) return;
+        console.warn('MMS voice stopped; using the system voice', e.message);
+        w.terminate();
+        this.mms = null;
+        this.mmsReady.clear();
+        this.mmsLoading.clear();
+        const err = new Error('The voice worker stopped');
+        for (const x of this.mmsWaiters.values()) x.reject(err);
+        this.mmsWaiters.clear();
+        this.mmsLoad?.reject(err);
+        this.mmsLoad = null;
+      };
+      w.onmessage = (e: MessageEvent<MmsResponse>) => {
         const m = e.data;
         if (m.type === 'progress') this.onProgress?.(m);
         else if (m.type === 'ready') {
+          // The worker keeps one language at a time (it frees the others).
+          for (const l of this.mmsReady) if (l !== m.lang) this.mmsLoading.delete(l);
+          this.mmsReady.clear();
           this.mmsReady.add(m.lang);
           this.mmsLoad?.resolve();
           this.mmsLoad = null;
@@ -267,7 +360,8 @@ export class Speaker {
   private schedule(id: number, pcm: Float32Array, rate: number) {
     const ctx = this.audio();
     const buf = ctx.createBuffer(1, pcm.length, rate);
-    buf.copyToChannel(new Float32Array(pcm), 0);
+    // copyToChannel copies the samples, so no extra copy is needed.
+    buf.copyToChannel(pcm as Float32Array<ArrayBuffer>, 0);
     this.scheduleBuffer(id, buf);
   }
 
@@ -306,6 +400,7 @@ export class Speaker {
     }
     this.sources = [];
     this.playHead = 0;
+    this.lastChunkEnd.clear();
     if ('speechSynthesis' in window) window.speechSynthesis.cancel();
     this.doneWaiters.get(old)?.();
     this.doneWaiters.delete(old);

@@ -85,6 +85,16 @@ export const MMS_MODELS: Partial<Record<Lang, string>> = {
   te: 'ravivarmapatturi/vayyuedge-mms-tts-tel-onnx',
 };
 
+/**
+ * Commits to load for voice repos that one person owns (not an organisation). A push to such a repo
+ * could change what the student hears, so the app loads only the commit we tested.
+ * To update: test the new commit, then change the hash here.
+ */
+export const MMS_REVISION: Partial<Record<Lang, string>> = {
+  ta: 'c5f6594ebfda402f40f2fef9a69bcb6af3b6ced5',
+  te: '646282a6c06c3cf73c74a4fe20f840f3b4777955',
+};
+
 export type MmsRequest = { type: 'load'; lang: Lang } | { type: 'speak'; id: number; lang: Lang; text: string };
 export type MmsResponse =
   | { type: 'progress'; loaded: number; total: number }

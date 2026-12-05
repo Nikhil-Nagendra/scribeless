@@ -1,7 +1,7 @@
 /// <reference lib="webworker" />
 // Indian-language voice worker. It runs Meta MMS-TTS (open weights, VITS) in the browser.
 import { pipeline, env } from '@huggingface/transformers';
-import { MMS_MODELS, type MmsRequest, type MmsResponse } from './types';
+import { MMS_MODELS, MMS_REVISION, type MmsRequest, type MmsResponse } from './types';
 import type { Lang } from '../lib/i18n';
 
 env.allowLocalModels = false;
@@ -18,18 +18,27 @@ const post = (m: MmsResponse, t: Transferable[] = []) => ctx.postMessage(m, t);
 
 async function load(lang: Lang) {
   if (voices.has(lang)) return void post({ type: 'ready', lang });
+  // Keep one voice. An exam uses one language, and each voice holds about 100-350 MB.
+  for (const [l, v] of voices) {
+    await v.dispose().catch(() => undefined);
+    voices.delete(l);
+  }
   const model = MMS_MODELS[lang];
   if (!model) throw new Error(`No voice for ${lang}`);
   const files = new Map<string, { loaded: number; total: number }>();
   const make = pipeline as unknown as (t: string, m: string, o: unknown) => Promise<Tts>;
-  // These repos do not all have the same files. Try the small 8-bit file first.
+  // These repos do not all have the same files. Try full precision first (clearest voice), then 8-bit.
   let tts: Tts | null = null;
   let err: unknown;
   // WebGPU does not run this model (int64 GatherND), so use the processor.
+  // Full precision is about 108 MB, 8-bit about 36 MB. 8-bit first would save memory, but its voice
+  // quality is not tested yet. The Telugu repo has no 8-bit file.
   const plans: [string, string][] = [['wasm', 'fp32'], ['wasm', 'q8']];
   for (const [device, dtype] of plans) {
     try {
       tts = await make('text-to-speech', model, {
+        // Repos owned by one person are pinned to a reviewed commit, so a later push cannot change the voice.
+        revision: MMS_REVISION[lang] ?? 'main',
         dtype,
         device,
         progress_callback: (x: { status: string; file?: string; loaded?: number; total?: number }) => {

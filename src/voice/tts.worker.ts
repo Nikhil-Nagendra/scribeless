@@ -24,7 +24,12 @@ function post(msg: TtsResponse, transfer: Transferable[] = []) {
 async function load(preferGpu: boolean) {
   if (tts) return;
   // On a GPU, use the full model (fast). On the processor, use the small 8-bit model (about 90 MB).
-  const device = preferGpu && 'gpu' in navigator ? 'webgpu' : 'wasm';
+  // 'gpu' in navigator is true also when no graphics adapter exists. Ask for an adapter.
+  let device: 'webgpu' | 'wasm' = 'wasm';
+  if (preferGpu) {
+    const gpu = (navigator as Navigator & { gpu?: { requestAdapter(): Promise<unknown> } }).gpu;
+    if (gpu && (await gpu.requestAdapter().catch(() => null))) device = 'webgpu';
+  }
   const files = new Map<string, { loaded: number; total: number }>();
   tts = await KokoroTTS.from_pretrained(MODEL, {
     dtype: device === 'webgpu' ? 'fp32' : 'q8',
