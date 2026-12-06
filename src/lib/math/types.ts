@@ -13,6 +13,8 @@ export interface FormatResult {
   /** Prose verbatim. Maths is LaTeX in $...$. */
   plain: string;
   warnings: string[];
+  /** The take ended with "end math". In maths mode, the next take is text again. */
+  closed?: boolean;
 }
 
 export interface MathRule {

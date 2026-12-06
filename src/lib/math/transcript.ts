@@ -33,6 +33,10 @@ function mathPiece(spokenRaw: string, display: boolean, warnings: string[]): Pie
   return { kind: 'math', spoken, latex: r.latex, display };
 }
 
+/** Words that show a stretch of speech is maths, not prose. */
+const MATHY = /\d|\b(?:equals?|plus|minus|times|multiplied|divided|over|squared|cubed|root|power|fraction|sin|cos|tan|log|integral|derivative|[xyz])\b/i;
+const looksMath = (s: string) => MATHY.test(s);
+
 /** Find "math ... end math" and "equation ... end equation" in prose. */
 function splitText(raw: string, warnings: string[]): Piece[] {
   const ws = words(raw);
@@ -52,6 +56,17 @@ function splitText(raw: string, warnings: string[]): Piece[] {
       continue;
     }
     const prev = k > 0 ? ws[k - 1] : undefined;
+    // "end math" (or "and math", as Whisper often hears it) with no start marker before it.
+    const closesNothing = !!prev && isCloser(prev.w) && near(prev, cur) && prev.s >= cursor;
+    if (closesNothing && cursor === 0 && looksMath(raw.slice(0, prev!.s)) && !ws.slice(k + 1).some((x) => isMarker(x.w))) {
+      // The take is maths that ends with "end math": the start marker was cut off. Write it as maths.
+      warnings.push(`"end ${cur.w}" found with no start marker; the maths starts at the beginning.`);
+      const p = mathPiece(raw.slice(0, prev!.s), cur.w === 'equation', warnings);
+      if (p) pieces.push(p);
+      cursor = cur.e;
+      k++;
+      continue;
+    }
     if (prev && prev.w === 'end' && near(prev, cur) && prev.s >= cursor) {
       // An "end math" with no start. Remove it.
       if (prev.s > cursor) pieces.push({ kind: 'text', text: raw.slice(cursor, prev.s) });
@@ -60,8 +75,11 @@ function splitText(raw: string, warnings: string[]): Piece[] {
       k++;
       continue;
     }
-    const explicit = !!prev && (prev.w === 'begin' || prev.w === 'start') && near(prev, cur) && prev.s >= cursor;
-    const start = explicit ? prev!.s : cur.s;
+    // "Math. 2 x equals 8" at the start of a take, with no "end math": the end was cut off. It is maths too.
+    const leading = cursor === 0 && raw.slice(0, cur.s).trim() === '' && looksMath(raw.slice(cur.e));
+    const marked = !!prev && (prev.w === 'begin' || prev.w === 'start') && near(prev, cur) && prev.s >= cursor;
+    const explicit = marked || leading;
+    const start = marked ? prev!.s : cur.s;
     const display = cur.w === 'equation';
     const kind = display ? 'equation' : 'math';
     let m = k + 1;
@@ -98,8 +116,16 @@ function splitText(raw: string, warnings: string[]): Piece[] {
 export function formatTranscript(raw: string, mode: Mode): FormatResult {
   const warnings: string[] = [];
   let pieces: Piece[];
+  let closed = false;
   if (mode === 'math') {
-    const p = raw.trim() ? mathPiece(raw, false, warnings) : null;
+    // Remove the marker words: "math ... end math" said in maths mode.
+    let body = raw.replace(/^[\s,.;:!?]*(?:(?:start|begin)\s+)?(?:maths?|equation)\b[\s,.;:!?]*/i, '');
+    const end = /[\s,.;:!?]*\b(?:end|and|in|stop|close)\s+(?:maths?|equation)[\s,.;:!?]*$/i;
+    if (end.test(body)) {
+      closed = true;
+      body = body.replace(end, '');
+    }
+    const p = body.trim() ? mathPiece(body, false, warnings) : null;
     pieces = p ? [p] : [];
   } else {
     pieces = splitText(raw, warnings);
@@ -115,5 +141,5 @@ export function formatTranscript(raw: string, mode: Mode): FormatResult {
       plain += `$${p.latex}$`;
     }
   }
-  return { pieces, latex, plain, warnings };
+  return { pieces, latex, plain, warnings, closed };
 }

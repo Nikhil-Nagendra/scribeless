@@ -17,6 +17,7 @@ export type Command =
   | 'goto'
   | 'undo'
   | 'redo'
+  | 'clear'
   | 'math-mode'
   | 'text-mode'
   | 'time'
@@ -34,6 +35,8 @@ export interface CommandMatch {
   command: Command;
   /** Question number for "go to question N" (1-based). */
   n?: number;
+  /** How many parts "undo" removes ("remove the last 3 steps"). Default 1. */
+  count?: number;
 }
 
 const NUMBER_WORDS: Record<string, number> = {
@@ -51,8 +54,10 @@ export const COMMANDS: { command: Command; say: string; does: string }[] = [
   { command: 'previous', say: 'previous question', does: 'Goes to the previous question.' },
   { command: 'goto', say: 'go to question 3', does: 'Goes to that question.' },
   { command: 'undo', say: 'undo', does: 'Removes the last part of your answer.' },
-  { command: 'redo', say: 'put back', does: 'Puts back the part that you removed.' },
-  { command: 'math-mode', say: 'maths mode', does: 'All that you say is written as maths.' },
+  { command: 'undo', say: 'remove last 3 steps', does: 'Removes the last 3 parts of your answer.' },
+  { command: 'redo', say: 'put back', does: 'Puts back the parts that you removed.' },
+  { command: 'clear', say: 'clear answer', does: 'Deletes the full answer to this question. The app asks you to say "yes" to confirm.' },
+  { command: 'math-mode', say: 'maths mode', does: 'All that you say is written as maths. Say "end maths" to stop.' },
   { command: 'text-mode', say: 'text mode', does: 'You say words. Say "math" and "end math" around maths.' },
   { command: 'play-audio', say: 'play recording', does: 'Plays your last recording.' },
   { command: 'time', say: 'time left', does: 'Tells the time that is left.' },
@@ -71,31 +76,32 @@ export const COMMAND_PHRASES = COMMANDS.map((c) => c.say);
  * Each phrase is a strict command (tests check this).
  */
 export const COMMAND_SAY: Record<Lang, Partial<Record<Command, string>>> = {
-  en: { ...Object.fromEntries(COMMANDS.map((c) => [c.command, c.say])), yes: 'yes', no: 'no' },
+  // The first phrase of each command is its main phrase.
+  en: { ...Object.fromEntries([...COMMANDS].reverse().map((c) => [c.command, c.say])), yes: 'yes', no: 'no' },
   hi: {
     'read-question': 'प्रश्न पढ़ो', 'read-answer': 'उत्तर पढ़ो', 'read-last': 'आखिरी हिस्सा पढ़ो',
-    next: 'अगला प्रश्न', previous: 'पिछला प्रश्न', goto: 'प्रश्न 3 पर जाओ', undo: 'हटाओ', redo: 'वापस लाओ',
+    next: 'अगला प्रश्न', previous: 'पिछला प्रश्न', goto: 'प्रश्न 3 पर जाओ', undo: 'हटाओ', redo: 'वापस लाओ', clear: 'पूरा उत्तर हटाओ',
     'math-mode': 'गणित मोड', 'text-mode': 'टेक्स्ट मोड', 'play-audio': 'रिकॉर्डिंग चलाओ', time: 'कितना समय बचा है',
     stop: 'बंद करो', pause: 'पॉज़', resume: 'जारी रखो', start: 'शुरू करो', help: 'मदद', finish: 'परीक्षा खत्म करो',
     yes: 'हाँ', no: 'नहीं',
   },
   kn: {
     'read-question': 'ಪ್ರಶ್ನೆ ಓದಿ', 'read-answer': 'ಉತ್ತರ ಓದಿ', 'read-last': 'ಕೊನೆಯ ಭಾಗ ಓದಿ',
-    next: 'ಮುಂದಿನ ಪ್ರಶ್ನೆ', previous: 'ಹಿಂದಿನ ಪ್ರಶ್ನೆ', goto: 'ಪ್ರಶ್ನೆ 3', undo: 'ಅಳಿಸಿ', redo: 'ವಾಪಸ್ ಹಾಕಿ',
+    next: 'ಮುಂದಿನ ಪ್ರಶ್ನೆ', previous: 'ಹಿಂದಿನ ಪ್ರಶ್ನೆ', goto: 'ಪ್ರಶ್ನೆ 3', undo: 'ಅಳಿಸಿ', redo: 'ವಾಪಸ್ ಹಾಕಿ', clear: 'ಪೂರ್ತಿ ಉತ್ತರ ಅಳಿಸಿ',
     'math-mode': 'ಗಣಿತ ಮೋಡ್', 'text-mode': 'ಟೆಕ್ಸ್ಟ್ ಮೋಡ್', 'play-audio': 'ರೆಕಾರ್ಡಿಂಗ್ ಪ್ಲೇ ಮಾಡಿ', time: 'ಎಷ್ಟು ಸಮಯ ಉಳಿದಿದೆ',
     stop: 'ನಿಲ್ಲಿಸಿ', pause: 'ವಿರಾಮ', resume: 'ಮುಂದುವರಿಸಿ', start: 'ಶುರು ಮಾಡಿ', help: 'ಸಹಾಯ', finish: 'ಪರೀಕ್ಷೆ ಮುಗಿಸಿ',
     yes: 'ಹೌದು', no: 'ಇಲ್ಲ',
   },
   ta: {
     'read-question': 'கேள்வியைப் படி', 'read-answer': 'பதிலைப் படி', 'read-last': 'கடைசி பகுதியைப் படி',
-    next: 'அடுத்த கேள்வி', previous: 'முந்தைய கேள்வி', goto: 'கேள்வி 3', undo: 'அழி', redo: 'திரும்பப் போடு',
+    next: 'அடுத்த கேள்வி', previous: 'முந்தைய கேள்வி', goto: 'கேள்வி 3', undo: 'அழி', redo: 'திரும்பப் போடு', clear: 'முழு பதிலையும் அழி',
     'math-mode': 'கணித மோட்', 'text-mode': 'டெக்ஸ்ட் மோட்', 'play-audio': 'ரெக்கார்டிங் ப்ளே பண்ணு', time: 'எவ்வளவு நேரம் இருக்கு',
     stop: 'நிறுத்து', pause: 'இடைநிறுத்து', resume: 'தொடரவும்', start: 'தொடங்கு', help: 'உதவி', finish: 'தேர்வை முடி',
     yes: 'ஆமாம்', no: 'இல்லை',
   },
   te: {
     'read-question': 'ప్రశ్న చదువు', 'read-answer': 'జవాబు చదువు', 'read-last': 'చివరి భాగం చదువు',
-    next: 'తదుపరి ప్రశ్న', previous: 'మునుపటి ప్రశ్న', goto: 'ప్రశ్న 3', undo: 'తొలగించు', redo: 'తిరిగి పెట్టు',
+    next: 'తదుపరి ప్రశ్న', previous: 'మునుపటి ప్రశ్న', goto: 'ప్రశ్న 3', undo: 'తొలగించు', redo: 'తిరిగి పెట్టు', clear: 'మొత్తం జవాబు తొలగించు',
     'math-mode': 'గణిత మోడ్', 'text-mode': 'టెక్స్ట్ మోడ్', 'play-audio': 'రికార్డింగ్ ప్లే చేయి', time: 'ఎంత సమయం ఉంది',
     stop: 'ఆపు', pause: 'విరామం', resume: 'కొనసాగించు', start: 'ప్రారంభించు', help: 'సహాయం', finish: 'పరీక్ష ముగించు',
     yes: 'అవును', no: 'కాదు',
@@ -137,6 +143,7 @@ const CANON_TABLE: [string, string[]][] = [
   ['redo', ['रीडू', 'रिडू', 'ರೀಡು', 'ರಿಡು', 'ரீடூ', 'రీడూ', 'రిడూ']],
   ['put back', ['वापस लाओ', 'वापस डालो', 'वापस रखो', 'वापस लाइए', 'वापस लगाओ', 'wapas lao', 'vapas lao', 'wapas dalo', 'wapas rakho',
     'ವಾಪಸ್ ಹಾಕಿ', 'ವಾಪಸ್ ಹಾಕು', 'ಮತ್ತೆ ಹಾಕಿ', 'திரும்ப போடு', 'திரும்பப் போடு', 'மீண்டும் போடு', 'திரும்ப சேர்', 'తిరిగి పెట్టు', 'తిరిగి పెట్టండి', 'వెనక్కి పెట్టు', 'మళ్ళీ పెట్టు']],
+  ['whole', ['पूरा', 'पूरी', 'पूरे', 'poora', 'pura', 'poori', 'ಪೂರ್ತಿ', 'ಸಂಪೂರ್ಣ', 'முழு', 'முழுப்', 'முழுவதும்', 'మొత్తం', 'పూర్తి']],
   ['put', ['पुट', 'ಪುಟ್', 'புட்', 'పుట్']],
   ['maths', ['गणित', 'मैथ्स', 'मैथ', 'मैथमेटिक्स', 'ganit', 'ಗಣಿತ', 'ಮ್ಯಾಥ್ಸ್', 'ಮ್ಯಾತ್ಸ್', 'ಮ್ಯಾಥ್', 'கணித', 'கணிதம்', 'கணக்கு', 'மேத்ஸ்', 'மேத்', 'మ్యాథ్స్', 'మ్యాథ్', 'గణిత', 'గణితం', 'లెక్కలు']],
   ['mode', ['मोड', 'ಮೋಡ್', 'மோட்', 'மோடு', 'మోడ్']],
@@ -295,6 +302,28 @@ const GOTO_PATTERNS = [
   R('(?:go to|goto|jump to) (?:number )?(\\S+)'),
 ];
 
+// "Undo" as Whisper often hears it from Indian speakers: "under", "and do", "and undo", "undue".
+const UNDO_VERB = '(?:undo|under|undue|undu|andu|un do|on do|and do|and undo|an undo|end undo|delete|remove|erase|scratch|cut)';
+const UNIT = '(?:steps?|parts?|lines?|sentences?|bits?|pieces?|things?|times?)';
+const MAX_UNDO = 20;
+const MULTI_WORDS: Record<string, number> = { twice: 2, double: 2, thrice: 3 };
+
+/** "remove the last 3 steps", "undo 3 times", "undo twice", "last two lines delete", "under". */
+function matchUndo(s: string): CommandMatch | null {
+  if (R(`${UNDO_VERB}(?: (?:last|previous))?(?: ${UNIT})?|(?:last|previous) ${UNIT} ${UNDO_VERB}|${UNDO_VERB} (?:last|previous) word`).test(s)) return { command: 'undo' };
+  const m =
+    R(`${UNDO_VERB}(?: (?:last|previous))? (\\S+)(?: ${UNIT})?`).exec(s) ??
+    R(`(?:last|previous) (\\S+) ${UNIT} ${UNDO_VERB}`).exec(s) ??
+    R(`${UNDO_VERB} (\\S+) ${UNIT}(?: (?:back|before))?`).exec(s);
+  if (!m) return null;
+  const w = m[1];
+  // "to", "for" and "too" are numbers only before a unit word: "remove last to steps".
+  const homophone = w === 'to' || w === 'too' || w === 'for';
+  const n = MULTI_WORDS[w] ?? (homophone && !new RegExp(`${w} ${UNIT}`).test(s) ? undefined : parseNumber(w));
+  if (!n || n < 1) return null;
+  return { command: 'undo', count: Math.min(n, MAX_UNDO) };
+}
+
 const STRICT_RULES: [Command, RegExp][] = [
   ['yes', R('(?:yes|yeah|yep|yup|ya|yah|ok|okay|sure|correct|confirm|confirmed)(?: (?:yes|ok|okay|sure|finish|end|confirm))?')],
   ['no', R('no|nope|nah|cancel|continue|keep going|no no|not now')],
@@ -307,12 +336,14 @@ const STRICT_RULES: [Command, RegExp][] = [
   ['read-question', R(`${READ}(?: out)?(?: me)? question|question ${READ}|what (?:is|was) question|question what(?: is| was)?|what question`)],
   ['read-answer', R(`read(?: back| out)?|${READ}(?: out| back)?(?: me)? (?:answer|all|everything|what i wrote|what i have written)|answer ${READ}(?: back)?|read answer back|what did i write|what have i written`)],
   ['play-audio', R('play(?: back)?(?: last)?(?: recording| audio| voice)?|(?:recording|audio|voice) play|listen(?: to)? recording')],
-  ['redo', R('redo|restore|put back|bring back|undo undo|back put')],
-  ['undo', R('undo|delete|remove|erase|scratch|(?:undo|delete|remove|erase) (?:last|last part|last line|last sentence|last word)|(?:last|last part) (?:undo|delete|remove|erase)')],
+  ['redo', R('redo|restore|put back|bring back|undo undo|back put|put (?:it |them |all )?back')],
+  ['clear', R('(?:clear|delete|remove|erase|wipe|cut)(?: (?:whole|full|entire|complete))?(?: all)?(?: of)? (?:answer|everything|all|all steps|all parts|all lines)|clear|clear all|(?:(?:whole|full|entire) )?(?:answer|everything|all) (?:clear|delete|remove|erase|undo)|start answer (?:over|again)|rewrite answer|start over')],
   ['next', R('(?:go(?: to)? )?next(?: question| one| page)?(?: go)?|skip(?: question)?|move on|forward(?: go)?|go forward|question next')],
   ['previous', R('(?:go(?: to)? )?previous(?: question| one| page)?(?: go)?|go back|back(?: go)?|last question|question previous|back question')],
-  ['math-mode', R('(?:switch to |turn on |go to )?(?:maths?|mathematics|equation)(?: mode(?: on)?| on)|(?:switch|go) to maths?|mode maths?')],
-  ['text-mode', R('(?:switch to |turn on |go to )?(?:text|words?|normal|writing)(?: mode(?: on)?| on)|maths? (?:mode )?off|switch to text|mode text')],
+  // A take that is only "math" (or "start math") opens maths; "end math" closes it.
+  // Whisper cuts takes at pauses, so the student's "math ... end math" often comes in separate takes.
+  ['math-mode', R('(?:switch to |turn on |go to )?(?:maths?|mathematics|equation)(?: mode(?: on)?| on)|(?:switch|go) to maths?|mode maths?|(?:start |begin |open )?(?:maths?|equation)')],
+  ['text-mode', R('(?:switch to |turn on |go to )?(?:text|words?|normal|writing)(?: mode(?: on)?| on)|maths? (?:mode )?off|switch to text|mode text|(?:end|and|in|stop|close|and end) (?:maths?|equation)(?: mode)?')],
   ['help', R('help(?: me)?|commands|what can i say|show commands|list commands|what are commands|i need help|help commands')],
 ];
 
@@ -330,7 +361,14 @@ function matchStrict(ws: string[]): CommandMatch | null {
       if (n && n > 0) return { command: 'goto', n };
     }
   }
-  for (const [command, re] of STRICT_RULES) if (re.test(s)) return { command };
+  for (const [command, re] of STRICT_RULES) {
+    // "Undo" comes after "redo" and "clear", so "undo undo" and "delete everything" keep their meaning.
+    if (command === 'math-mode') {
+      const u = matchUndo(s);
+      if (u) return u;
+    }
+    if (re.test(s)) return { command };
+  }
   if (ws.every((w) => TIME_WORDS.has(w)) && (ws.includes('time') || ws.includes('minutes'))) return { command: 'time' };
   return null;
 }
@@ -362,7 +400,11 @@ function matchKeywords(words: string[]): CommandMatch | null {
   if ((any('read', 'repeat') && any('answer', 'back', 'all', 'everything', 'written')) || t === 'read') return { command: 'read-answer' };
   if (any('play', 'listen') && any('recording', 'audio', 'voice', 'back', 'it')) return { command: 'play-audio' };
   if (any('redo', 'restore') || has('put', 'back')) return { command: 'redo' };
-  if (any('undo', 'delete', 'remove', 'erase', 'scratch')) return { command: 'undo' };
+  if (any('clear', 'wipe') || (any('delete', 'remove', 'erase') && any('everything', 'all', 'whole', 'full', 'entire'))) return { command: 'clear' };
+  if (any('undo', 'delete', 'remove', 'erase', 'scratch', 'under')) {
+    const u = matchUndo(stripFillers(words).join(' '));
+    return u ?? { command: 'undo' };
+  }
   if (any('next', 'forward', 'skip')) return { command: 'next' };
   if (any('previous', 'back') || has('last', 'question')) return { command: 'previous' };
   if (any('math', 'maths', 'mathematics', 'equation') && any('mode', 'on')) return { command: 'math-mode' };

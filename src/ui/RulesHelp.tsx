@@ -25,7 +25,7 @@ export function RulesHelp() {
       <p className="hint">Say the command alone. A command inside a longer sentence is written as part of the answer. Commands are never written in the answer.</p>
       <ul className="rulegrid cmds">
         {COMMANDS.map((c) => (
-          <li key={c.command}>
+          <li key={c.say}>
             <span className="say">“{c.say}”</span>
             <span className="ex">{c.does}</span>
           </li>

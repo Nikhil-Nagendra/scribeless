@@ -30,8 +30,26 @@ describe('strict commands (hands-free takes)', () => {
     'Go to the market and buy vegetables', 'Undo the knot by pulling the string', 'स्वतंत्रता के बाद अगला कदम था',
     'The previous question was about cells', 'Photosynthesis needs light', 'The next step is to heat the water',
     'Time and tide wait for none', 'Read books every day', 'प्रश्न का उत्तर है पानी', 'ಮುಂದಿನ ವರ್ಷ ಮಳೆ ಬಂತು',
-    'அடுத்த நாள் மழை பெய்தது', 'తదుపరి రోజు వర్షం పడింది', 'Math', 'Please', '',
+    'அடுத்த நாள் மழை பெய்தது', 'తదుపరి రోజు వర్షం పడింది', 'Please', '',
   ])('%s is an answer', (raw) => expect(strict(raw)).toBeNull());
+
+  // From a real run (6 Dec 2026): each of these was written into the answer and had to be undone.
+  it.each<[string, Command, number | undefined]>([
+    ['Under.', 'undo', undefined], ['And undo.', 'undo', undefined], ['Undo step.', 'undo', undefined], ['Undo that step', 'undo', undefined],
+    ['Remove the last 3 steps.', 'undo', 3], ['Remove the last three steps', 'undo', 3], ['Delete the last two lines', 'undo', 2],
+    ['Undo 3 times', 'undo', 3], ['Undo twice', 'undo', 2], ['Remove last to steps', 'undo', 2], ['Can you undo the last 4 parts please', 'undo', 4],
+    ['Math.', 'math-mode', undefined], ['Start math', 'math-mode', undefined], ['End math.', 'text-mode', undefined], ['And math.', 'text-mode', undefined],
+    ['Clear the answer', 'clear', undefined], ['Delete everything', 'clear', undefined], ['Remove the whole answer', 'clear', undefined],
+    ['पूरा उत्तर हटाओ', 'clear', undefined], ['Put them back', 'redo', undefined],
+  ])('%s -> %s x%s', (raw, cmd, count) => {
+    const m = matchCommand(raw, { strict: true });
+    expect(m?.command).toBe(cmd);
+    expect(m?.count).toBe(count);
+  });
+
+  it('keeps answers that start like undo', () => {
+    for (const w of ['Under the sea', 'Remove 2 from both sides', 'Delete the common factor from both sides', 'Under root 2']) expect(strict(w), w).toBeNull();
+  });
 
   it('accepts yes, no and start only as bare words', () => {
     for (const w of ['Yes.', 'Yeah', 'OK', 'हाँ', 'हां', 'जी', 'haan', 'ಹೌದು', 'ಸರಿ', 'ஆமாம்', 'ஆம்', 'అవును', 'जी हाँ']) expect(strict(w), w).toBe('yes');

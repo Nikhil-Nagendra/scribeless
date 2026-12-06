@@ -110,33 +110,72 @@ export function ExamScreen({ session, update, onFinish }: Props) {
     await readQuestion();
   };
 
-  const undo = async () => {
+  /** The last undo or clear that removed more than one part. "put back" restores all of them. */
+  const lastBulk = useRef<{ q: string; n: number } | null>(null);
+
+  /** Remove the last n written parts of this answer. */
+  const removeLast = (n: number) => {
     const qid = cur().id;
     const list = sref.current.answers[qid] ?? [];
-    const idx = list.map((p) => p.status).lastIndexOf('done');
-    if (idx < 0) return say(T('nothingToRemove'));
-    const removed = list[idx];
+    const idxs: number[] = [];
+    for (let i = list.length - 1; i >= 0 && idxs.length < n; i--) if (list[i].status === 'done') idxs.push(i);
+    if (!idxs.length) return [];
+    const gone = idxs.map((i) => list[i]).reverse();
     mutate((x) => ({
       ...x,
-      answers: { ...x.answers, [qid]: list.filter((_, i) => i !== idx) },
-      removed: { ...x.removed, [qid]: [...(x.removed[qid] ?? []), removed] },
-      log: [...x.log, { t: Date.now(), action: 'remove-part', q: qid, detail: removed.raw }],
+      answers: { ...x.answers, [qid]: list.filter((_, i) => !idxs.includes(i)) },
+      removed: { ...x.removed, [qid]: [...(x.removed[qid] ?? []), ...gone] },
+      log: [...x.log, ...gone.map((p) => ({ t: Date.now(), action: 'remove-part', q: qid, detail: p.raw }))],
     }));
-    await say(T('removed', { text: speakPieces(removed.pieces) }));
+    lastBulk.current = gone.length > 1 ? { q: qid, n: gone.length } : null;
+    return gone;
+  };
+
+  /** Tell the student where the answer now ends, so they know where to go on from. */
+  const nowEnds = () => {
+    const last = doneParts().at(-1);
+    return last ? T('nowEnds', { text: speakPieces(last.pieces) }) : T('noAnswerYet');
+  };
+
+  const undo = async (count = 1) => {
+    const gone = removeLast(count);
+    if (!gone.length) return say(T('nothingToRemove'));
+    const what = gone.length === 1 ? T('removed', { text: speakPieces(gone[0].pieces) }) : T('removedMany', { n: gone.length });
+    await say(`${what} ${nowEnds()}`);
   };
 
   const redo = async () => {
     const qid = cur().id;
     const rem = sref.current.removed[qid] ?? [];
-    const last = rem[rem.length - 1];
-    if (!last) return say(T('nothingToRemove'));
+    if (!rem.length) return say(T('nothingToRemove'));
+    const n = lastBulk.current?.q === qid ? Math.min(lastBulk.current.n, rem.length) : 1;
+    lastBulk.current = null;
+    const back = rem.slice(-n);
     mutate((x) => ({
       ...x,
-      answers: { ...x.answers, [qid]: [...(x.answers[qid] ?? []), last] },
-      removed: { ...x.removed, [qid]: rem.slice(0, -1) },
-      log: [...x.log, { t: Date.now(), action: 'restore-part', q: qid, detail: last.raw }],
+      answers: { ...x.answers, [qid]: [...(x.answers[qid] ?? []), ...back] },
+      removed: { ...x.removed, [qid]: rem.slice(0, -n) },
+      log: [...x.log, ...back.map((p) => ({ t: Date.now(), action: 'restore-part', q: qid, detail: p.raw }))],
     }));
-    await say(T('putBack'));
+    await say(n > 1 ? T('putBackMany', { n }) : T('putBack'));
+  };
+
+  /** Delete the full answer to this question, after a yes. */
+  const askClear = async () => {
+    if (!doneParts().length) return say(T('nothingToRemove'));
+    for (let i = 0; i < 2; i++) {
+      await say(T('confirmClear'));
+      const h = await turns.hear({ silenceMs: 1200 });
+      if (!h?.text) continue;
+      log({ who: 'you', text: h.text });
+      const c = matchCommand(h.text)?.command;
+      if (c === 'yes' || c === 'clear') {
+        removeLast(Infinity);
+        return say(T('cleared'));
+      }
+      if (c === 'no') break;
+    }
+    await say(T('keptAnswer'));
   };
 
   const timeMsg = () => {
@@ -205,7 +244,8 @@ export function ExamScreen({ session, update, onFinish }: Props) {
         if (n < 0 || n >= sref.current.exam.questions.length) return say(T('noSuchQuestion', { n: c.n ?? 0 }));
         return go(n);
       }
-      case 'undo': return undo();
+      case 'undo': return undo(c.count ?? 1);
+      case 'clear': return askClear();
       case 'redo': return redo();
       case 'math-mode': return setMode('math');
       case 'text-mode': return setMode('text');
@@ -289,6 +329,10 @@ export function ExamScreen({ session, update, onFinish }: Props) {
       return say(T('choseTF', { value: word }));
     }
     const f = formatTranscript(h.text, sref.current.mode);
+    // "end math" at the end of a maths-mode take closes maths. The next take is text again.
+    if (f.closed && sref.current.mode === 'math') mutate((x) => ({ ...x, mode: 'text', log: [...x.log, { t: Date.now(), action: 'mode', detail: 'text' }] }));
+    // Only marker words or punctuation: nothing to write.
+    if (!f.plain.replace(/[\s.,;:!?]/g, '')) return earcons.saved();
     savePart(h, { raw: h.text, pieces: f.pieces, plain: f.plain, latex: f.latex, warnings: f.warnings });
     if (live.settings.readBackEach) await say(`${T('wrote')} ${speakPieces(f.pieces)}`);
     else earcons.saved();
@@ -438,7 +482,7 @@ export function ExamScreen({ session, update, onFinish }: Props) {
       r: readAnswer,
       n: () => go(sref.current.current + 1),
       p: () => go(sref.current.current - 1),
-      u: undo,
+      u: () => undo(),
       y: redo,
       t: () => say(timeMsg()),
       h: () => say(T('help')),
