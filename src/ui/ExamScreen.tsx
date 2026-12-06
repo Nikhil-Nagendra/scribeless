@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { formatTranscript } from '../lib/math';
 import { speakPieces, speakQuestion } from './speech';
 import { matchCommand, type CommandMatch } from '../lib/commands';
-import { matchOption, matchTrueFalse, optionLetter } from '../lib/options';
+import { matchChoice, matchTrueFalse, optionLetter } from '../lib/options';
 import { t, type MsgKey } from '../lib/i18n';
 import { questionKind } from '../exam/types';
 import { transcribe, turns, type Heard } from '../voice/converse';
@@ -298,6 +298,27 @@ export function ExamScreen({ session, update, onFinish }: Props) {
     return part;
   };
 
+  /**
+   * After a choice, ask before moving on. Yes goes to the next question. No asks for the answer again.
+   * Anything else (another option, a command) is handled as a normal take.
+   */
+  const confirmNext = async (): Promise<void> => {
+    for (let i = 0; i < 2; i++) {
+      await say(T('confirmNext'));
+      const h = await turns.hear({ silenceMs: 1500 });
+      if (!h?.text) continue;
+      log({ who: 'you', text: h.text });
+      const c = matchCommand(h.text)?.command;
+      if (c === 'yes' || c === 'next') {
+        addLog('confirm-next', h.text);
+        return go(sref.current.current + 1);
+      }
+      if (c === 'no') return say(T('sayAgain'));
+      return handle(h);
+    }
+    await say(T('stayHere'));
+  };
+
   const handle = async (h: Heard) => {
     if (h.forced && !h.text) return say(T('noSpeech'));
     const forcedCmd = h.forced === 'command';
@@ -314,11 +335,15 @@ export function ExamScreen({ session, update, onFinish }: Props) {
     const q = cur();
     const kind = questionKind(q);
     if (kind === 'mcq' && q.options) {
-      const i = matchOption(h.text, q.options.length);
-      if (i === null) return say(`${T('notUnderstood')} ${T('mcqPrompt')}`);
+      // The letter or number ("option C", "option three") or the option itself ("Mars").
+      const c = matchChoice(h.text, q.options, q.spokenOptions);
+      if (!c) return say(`${T('notUnderstood')} ${T('mcqPrompt')}`);
+      if ('ambiguous' in c) return say(T('mcqPrompt'));
+      const i = c.index;
       const label = `(${optionLetter(i)}) ${q.options[i]}`;
       savePart(h, { raw: h.text, pieces: [{ kind: 'text', text: label }], plain: label, latex: label, warnings: [] }, true);
-      return say(T('chose', { letter: optionLetter(i), option: q.spokenOptions?.[i] ?? speakQuestion(q.options[i]) }));
+      await say(T('chose', { letter: optionLetter(i), option: q.spokenOptions?.[i] ?? speakQuestion(q.options[i]) }));
+      return confirmNext();
     }
     if (kind === 'truefalse') {
       const v = matchTrueFalse(h.text);
@@ -326,7 +351,8 @@ export function ExamScreen({ session, update, onFinish }: Props) {
       const word = T(v ? 'trueWord' : 'falseWord');
       const label = v ? 'True' : 'False';
       savePart(h, { raw: h.text, pieces: [{ kind: 'text', text: label }], plain: label, latex: label, warnings: [] }, true);
-      return say(T('choseTF', { value: word }));
+      await say(T('choseTF', { value: word }));
+      return confirmNext();
     }
     const f = formatTranscript(h.text, sref.current.mode);
     // "end math" at the end of a maths-mode take closes maths. The next take is text again.
