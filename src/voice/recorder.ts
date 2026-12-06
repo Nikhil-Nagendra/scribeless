@@ -4,6 +4,11 @@
 export const TARGET_RATE = 16000;
 const MAX_SECONDS = 300;
 
+/** True when a key take holds the most audio it may hold. Pure; tested. */
+export function takeFull(samples: number, rate: number, maxSeconds = MAX_SECONDS): boolean {
+  return samples >= maxSeconds * rate;
+}
+
 export interface Recording {
   pcm16k: Float32Array; // trimmed, for speech-to-text
   wav: Blob; // full take, for review
@@ -127,6 +132,9 @@ export class Recorder {
   private frameHook: ((buf: Float32Array) => void) | null = null;
   private floor: number | undefined;
   onLevel: ((rms: number) => void) | null = null;
+  /** Called once when a key take reaches the length limit. The owner must stop the take. */
+  onFull: (() => void) | null = null;
+  private full = false;
   /** The microphone the helper chose. Empty = the system default. */
   deviceId = '';
   /** The chosen microphone was missing, so the system default is open instead. */
@@ -205,9 +213,13 @@ export class Recorder {
       }
       this.frameHook?.(buf);
       if (!this.active) return;
-      if (this.length + buf.length > MAX_SECONDS * (this.ctx?.sampleRate ?? 48000)) return;
       this.chunks.push(buf);
       this.length += buf.length;
+      // The take is full. End it like a pause would, so the audio is transcribed and nothing is dropped.
+      if (!this.full && takeFull(this.length, this.ctx?.sampleRate ?? 48000)) {
+        this.full = true;
+        this.onFull?.();
+      }
       if (this.onLevel) {
         let s = 0;
         for (let i = 0; i < buf.length; i++) s += buf[i] * buf[i];
@@ -291,6 +303,7 @@ export class Recorder {
     if (this.ctx?.state === 'suspended') await this.ctx.resume();
     this.chunks = [];
     this.length = 0;
+    this.full = false;
     this.active = true;
   }
 

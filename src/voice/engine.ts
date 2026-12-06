@@ -3,13 +3,14 @@ import type { MmsResponse, SttModelId, SttResponse, TtsResponse } from './types'
 import type { Lang } from '../lib/i18n';
 import { sarvamSpeak } from './sarvam';
 import { KOKORO_DEFAULT_VOICE, KOKORO_INDIAN_VOICE, type TtsEngine } from './engines';
+import { piperVoiceForLang, type PiperVoiceId } from './piper-voices';
 
 export type Progress = { loaded: number; total: number };
 
 export class SttClient {
   private worker: Worker;
   private nextId = 1;
-  private pending = new Map<number, { resolve: (t: { text: string; ms: number }) => void; reject: (e: Error) => void }>();
+  private pending = new Map<number, { resolve: (t: { text: string; ms: number; unclear?: boolean }) => void; reject: (e: Error) => void }>();
   private queue: Promise<unknown> = Promise.resolve();
   model: SttModelId | null = null;
   device: 'webgpu' | 'wasm' | null = null;
@@ -27,7 +28,7 @@ export class SttClient {
         this.loadWaiter?.resolve();
         this.loadWaiter = null;
       } else if (m.type === 'result') {
-        this.pending.get(m.id)?.resolve({ text: m.text, ms: m.ms });
+        this.pending.get(m.id)?.resolve({ text: m.text, ms: m.ms, unclear: m.warnings?.includes('unclear-part') });
         this.pending.delete(m.id);
       } else if (m.type === 'error') {
         const err = new Error(m.message);
@@ -64,9 +65,9 @@ export class SttClient {
   }
 
   /** Transcribe one take. Calls run one at a time, in order. */
-  transcribe(audio: Float32Array, lang = 'en', prompt?: string): Promise<{ text: string; ms: number }> {
+  transcribe(audio: Float32Array, lang = 'en', prompt?: string): Promise<{ text: string; ms: number; unclear?: boolean }> {
     const run = () =>
-      new Promise<{ text: string; ms: number }>((resolve, reject) => {
+      new Promise<{ text: string; ms: number; unclear?: boolean }>((resolve, reject) => {
         if (!this.model) return reject(new Error('Speech model is not loaded'));
         const id = this.nextId++;
         this.pending.set(id, { resolve, reject });
@@ -138,9 +139,15 @@ export function pickVoice<V extends { name: string; lang: string; localService?:
   return best;
 }
 
+interface PiperState {
+  worker: Worker | null;
+  ready: boolean;
+  waiter: { resolve: () => void; reject: (e: Error) => void } | null;
+  loading: Promise<void> | null;
+}
+
 export class Speaker {
   private worker: Worker | null = null;
-  private piper: Worker | null = null;
   private mms: Worker | null = null;
   private ctx: AudioContext | null = null;
   private nextId = 1;
@@ -153,12 +160,11 @@ export class Speaker {
   private mmsLoad: { resolve: () => void; reject: (e: Error) => void } | null = null;
   private mmsReady = new Set<Lang>();
   kokoroReady = false;
-  piperReady = false;
   /** Kokoro voice files that are loaded and tested. */
   private kokoroVoices = new Set<string>();
   private preferGpu = true;
   engine: TtsEngine = 'kokoro';
-  indicEngine: 'auto' | 'mms' | 'system' | 'sarvam' = 'auto';
+  indicEngine: 'auto' | 'mms' | 'piper' | 'system' | 'sarvam' = 'auto';
   sarvamKey = '';
   lang: Lang = 'en';
   voice = 'af_heart';
@@ -166,7 +172,8 @@ export class Speaker {
   onProgress: ((p: Progress) => void) | null = null;
   onSpeaking: ((on: boolean) => void) | null = null;
   private loadWaiter: { resolve: () => void; reject: (e: Error) => void } | null = null;
-  private piperWaiter: { resolve: () => void; reject: (e: Error) => void } | null = null;
+  /** One Piper worker for each voice. A worker holds one model. */
+  private pipers = new Map<PiperVoiceId, PiperState>();
   /** Called when a voice worker fails on a sentence. Keyed by the sentence id. */
   private failWaiters = new Map<number, () => void>();
   private lastChunkEnd = new Map<number, number>();
@@ -213,22 +220,26 @@ export class Speaker {
     });
   }
 
-  private piperLoading: Promise<void> | null = null;
-
-  /** Load the Piper Indian English voice. It downloads the first time and loads from the saved copy later. */
-  loadPiper(): Promise<void> {
-    if (this.piperReady) return Promise.resolve();
-    if (this.piperLoading) return this.piperLoading;
-    if (!this.piper) {
-      this.piper = new Worker(new URL('./piper.worker.ts', import.meta.url), { type: 'module' });
-      this.piper.onmessage = (e: MessageEvent<TtsResponse>) => this.onMessage(e.data, 'piper');
+  /** Load a Piper voice. It downloads the first time and loads from the saved copy later. */
+  loadPiper(voice: PiperVoiceId = 'en-in'): Promise<void> {
+    let st = this.pipers.get(voice);
+    if (!st) {
+      st = { worker: null, ready: false, waiter: null, loading: null };
+      this.pipers.set(voice, st);
+    }
+    if (st.ready) return Promise.resolve();
+    if (st.loading) return st.loading;
+    const state = st;
+    if (!state.worker) {
+      state.worker = new Worker(new URL('./piper.worker.ts', import.meta.url), { type: 'module' });
+      state.worker.onmessage = (e: MessageEvent<TtsResponse>) => this.onMessage(e.data, 'piper', voice);
     }
     const p = new Promise<void>((resolve, reject) => {
-      this.piperWaiter = { resolve, reject };
-      this.piper!.postMessage({ type: 'load', preferGpu: false });
+      state.waiter = { resolve, reject };
+      state.worker!.postMessage({ type: 'load', preferGpu: false, voice });
     });
-    this.piperLoading = p;
-    p.catch(() => (this.piperLoading = null));
+    state.loading = p;
+    p.catch(() => (state.loading = null));
     return p;
   }
 
@@ -276,13 +287,14 @@ export class Speaker {
     });
   }
 
-  private onMessage(m: TtsResponse, from: 'kokoro' | 'piper') {
+  private onMessage(m: TtsResponse, from: 'kokoro' | 'piper', voice: PiperVoiceId = 'en-in') {
+    const st = from === 'piper' ? this.pipers.get(voice) : undefined;
     if (m.type === 'progress') this.onProgress?.(m);
     else if (m.type === 'ready') {
-      if (from === 'piper') {
-        this.piperReady = true;
-        this.piperWaiter?.resolve();
-        this.piperWaiter = null;
+      if (st) {
+        st.ready = true;
+        st.waiter?.resolve();
+        st.waiter = null;
       } else {
         this.kokoroReady = true;
         this.loadWaiter?.resolve();
@@ -298,8 +310,8 @@ export class Speaker {
       setTimeout(() => this.finish(m.id), wait);
     } else if (m.type === 'error') {
       if (m.id === undefined) {
-        const w = from === 'piper' ? this.piperWaiter : this.loadWaiter;
-        if (from === 'piper') this.piperWaiter = null;
+        const w = st ? st.waiter : this.loadWaiter;
+        if (st) st.waiter = null;
         else this.loadWaiter = null;
         w?.reject(new Error(m.message));
       } else if (m.id === this.currentId) {
@@ -362,7 +374,7 @@ export class Speaker {
     const old = this.currentId;
     this.currentId = 0;
     this.worker?.postMessage({ type: 'cancel' });
-    this.piper?.postMessage({ type: 'cancel' });
+    for (const st of this.pipers.values()) st.worker?.postMessage({ type: 'cancel' });
     this.failWaiters.clear();
     this.cutAudio();
     if ('speechSynthesis' in window) window.speechSynthesis.cancel();
@@ -397,6 +409,7 @@ export class Speaker {
       for (const seg of segs) {
         if (token !== this.token) return;
         if (!seg.indic) await this.sayEnglish(seg.text, token);
+        else if (this.indicEngine === 'piper') await this.sayPiperIndic(seg.text, lang, token);
         else if (this.useMms(lang)) await this.sayMms(seg.text, lang, token);
         else await this.sayOnce((id) => this.systemSay(id, seg.text, lang));
       }
@@ -406,6 +419,32 @@ export class Speaker {
         this.onSpeaking?.(false);
       }
     }
+  }
+
+  /** Piper for an Indian language. If Piper fails, MMS speaks. If MMS fails, the system voice speaks, if the device has one. */
+  private async sayPiperIndic(text: string, lang: Lang, token: number): Promise<void> {
+    const v = piperVoiceForLang(lang);
+    const st = v ? this.pipers.get(v.id) : undefined;
+    if (v && st) {
+      await this.waitFor(st.loading, 60000);
+      if (token !== this.token) return;
+      if (st.ready && (await this.speakWorker(st.worker, '', text))) return;
+      if (token !== this.token) return;
+    }
+    // Piper is not ready or it failed. Try MMS.
+    try {
+      await this.waitFor(this.loadMms(lang), 60000);
+      if (token !== this.token) return;
+      if (this.mmsReady.has(lang)) {
+        await this.sayMms(text, lang, token);
+        return;
+      }
+    } catch (e) {
+      console.warn('MMS voice failed', e);
+    }
+    if (token !== this.token) return;
+    if ('speechSynthesis' in window && window.speechSynthesis.getVoices().length) await this.sayOnce((id) => this.systemSay(id, text, lang));
+    else console.warn('No voice could speak this text');
   }
 
   private useMms(lang: Lang): boolean {
@@ -454,9 +493,10 @@ export class Speaker {
     // It preloads when the page opens, so this wait is usually short.
     if (this.engine === 'system') return this.sayOnce((id) => this.systemSay(id, text, 'en'));
     if (this.engine === 'piper-in') {
-      await this.waitFor(this.piperLoading, 60000);
+      const st = this.pipers.get('en-in');
+      await this.waitFor(st?.loading ?? null, 60000);
       if (token !== this.token) return;
-      if (this.piperReady && (await this.speakWorker(this.piper, '', text))) return;
+      if (st?.ready && (await this.speakWorker(st.worker, '', text))) return;
     } else if (this.engine === 'kokoro-in') {
       await this.waitFor(this.kokoroByVoice.get(KOKORO_INDIAN_VOICE) ?? null, 30000);
       if (token !== this.token) return;

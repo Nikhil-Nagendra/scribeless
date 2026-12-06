@@ -32,5 +32,6 @@ export function splitAtPauses(audio: Float32Array, rate: number, maxSec: number,
 
 /** Seconds of audio per Whisper piece. */
 export function windowSeconds(english: boolean): number {
-  return english ? 28 : 10;
+  // Whisper often stops early on long windows. Shorter windows lose less.
+  return english ? 20 : 10;
 }

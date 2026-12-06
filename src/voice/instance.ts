@@ -14,6 +14,15 @@ export function getStt(): SttClient {
   return stt;
 }
 
+/** Voice for Indian languages. */
+export type IndicVoice = 'auto' | 'mms' | 'piper' | 'system' | 'sarvam';
+export const INDIC_VOICES: IndicVoice[] = ['auto', 'mms', 'piper', 'system', 'sarvam'];
+
+/** Read a saved Indian-language voice. A name that this version does not know gives 'auto'. */
+export function normalizeIndicVoice(v: unknown): IndicVoice {
+  return INDIC_VOICES.includes(v as IndicVoice) ? (v as IndicVoice) : 'auto';
+}
+
 export interface Settings {
   /** Language of the conversation and of the answers. */
   lang: Lang;
@@ -23,7 +32,7 @@ export interface Settings {
   /** English voice engine. */
   ttsEngine: TtsEngine;
   /** Voice for Indian languages. */
-  indicVoice: 'auto' | 'mms' | 'system' | 'sarvam';
+  indicVoice: IndicVoice;
   /** Speech-to-text engine. Sarvam is cloud and opt-in. */
   sttEngine: 'local' | 'sarvam';
   sarvamKey: string;
@@ -88,6 +97,7 @@ export function sttModelFor(s: Settings, lang: Lang): SttModelId {
 export function migrateSettings(saved: Partial<Settings>): Settings {
   const s = { ...defaultSettings(), ...saved };
   s.ttsEngine = normalizeEngine(saved.ttsEngine);
+  s.indicVoice = normalizeIndicVoice(saved.indicVoice);
   return s;
 }
 

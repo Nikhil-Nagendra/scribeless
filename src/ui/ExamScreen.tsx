@@ -277,6 +277,8 @@ export function ExamScreen({ session, update, onFinish }: Props) {
       mode: s.mode,
       status: 'done',
       ...write,
+      // Tell the reviewer when speech-to-text could not decode part of the take. The audio is kept.
+      warnings: h.unclear ? [...write.warnings, 'Part of this take was unclear. Some words may be missing. Listen to the audio.'] : write.warnings,
       audioKey: `${s.exam.id}/${qid}/${Date.now()}`,
       seconds: Math.round(h.rec.seconds * 10) / 10,
       sttMs: h.ms,

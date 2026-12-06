@@ -26,6 +26,8 @@ export interface Heard {
   /** Set when the student used a key: the take is surely an answer or surely a command. */
   forced?: 'answer' | 'command';
   engine: string;
+  /** Part of the take could not be decoded cleanly. Some words may be missing. */
+  unclear?: boolean;
 }
 
 export interface HearOptions {
@@ -55,7 +57,7 @@ export function cleanTranscript(text: string, seconds: number): string | null {
 }
 
 /** Turn one recording into the exact words. */
-export async function transcribe(rec: Recording, o: HearOptions = {}): Promise<{ text: string; ms: number; engine: string } | null> {
+export async function transcribe(rec: Recording, o: HearOptions = {}): Promise<{ text: string; ms: number; engine: string; unclear?: boolean } | null> {
   if (rec.speechSeconds < 0.2 || rec.pcm16k.length < 16000 * 0.25) return null;
   const s = live.settings;
   const t0 = performance.now();
@@ -70,9 +72,9 @@ export async function transcribe(rec: Recording, o: HearOptions = {}): Promise<{
   }
   const stt = getStt();
   const prompt = `${SCRIPT_PROMPT[s.lang]} ${o.prompt ?? ''}`.trim() || undefined;
-  const { text, ms } = await stt.transcribe(rec.pcm16k.slice(), s.lang, prompt);
+  const { text, ms, unclear } = await stt.transcribe(rec.pcm16k.slice(), s.lang, prompt);
   const c = cleanTranscript(text, rec.speechSeconds);
-  return c ? { text: c, ms, engine: stt.model ?? 'whisper' } : null;
+  return c ? { text: c, ms, engine: stt.model ?? 'whisper', unclear } : null;
 }
 
 export type TurnState = 'idle' | 'listening' | 'hearing' | 'writing' | 'speaking' | 'manual-answer' | 'manual-command' | 'mic-off';
@@ -261,7 +263,7 @@ class Turns {
     } catch {
       /* saving is best effort */
     }
-    let r: { text: string; ms: number; engine: string } | null = null;
+    let r: { text: string; ms: number; engine: string; unclear?: boolean } | null = null;
     try {
       r = await transcribe(rec, w.opts);
     } catch (e) {
@@ -291,6 +293,7 @@ class Turns {
     this.vad?.abort();
     this.vad = null;
     try {
+      recorder.onFull = () => void this.keyUp();
       await recorder.start();
       if (kind === 'command') earcons.command();
       else earcons.start();

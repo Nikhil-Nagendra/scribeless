@@ -2,10 +2,10 @@
 
 /**
  * Split text into short parts. Short parts start to play sooner.
- * Parts end at . ! ? ; : or a new line. A part longer than 220 characters splits at commas and spaces.
+ * Parts end at . ! ? ; : । or a new line. A part longer than 220 characters splits at commas and spaces.
  */
 export function splitText(text: string): string[] {
-  const parts = text.match(/[^.!?;:\n]+[.!?;:]*|\n+/g) ?? [text];
+  const parts = text.match(/[^.!?;:।\n]+[.!?;:।]*|\n+/g) ?? [text];
   const out: string[] = [];
   for (const p of parts) {
     const t = p.trim();

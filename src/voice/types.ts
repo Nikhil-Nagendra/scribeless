@@ -63,8 +63,11 @@ export type SttRequest =
 export type SttResponse =
   | { type: 'progress'; loaded: number; total: number }
   | { type: 'ready'; model: SttModelId; device: 'webgpu' | 'wasm' }
-  | { type: 'result'; id: number; text: string; ms: number }
+  /** `warnings` is optional. 'unclear-part' means a part could not be decoded cleanly; the text may miss words. */
+  | { type: 'result'; id: number; text: string; ms: number; warnings?: SttWarning[] }
   | { type: 'error'; id?: number; message: string };
+
+export type SttWarning = 'unclear-part';
 
 export type TtsRequest =
   | { type: 'load'; preferGpu: boolean; voice?: string }

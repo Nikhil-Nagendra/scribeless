@@ -8,6 +8,7 @@ import { modelsFor } from '../voice/types';
 import { KOKORO_VOICES, getStt, hasWebGpu, live, recorder, speaker, sttModelFor, type Settings } from '../voice/instance';
 import { preload } from '../voice/loader';
 import { TTS_ENGINES } from '../voice/engines';
+import { piperHint } from '../voice/piper-voices';
 import type { Progress } from '../voice/engine';
 import { LoadCard } from './LoadCard';
 import { MicPanel } from './MicPanel';
@@ -83,7 +84,7 @@ export function Setup({ settings, onSettings, onStart, announce, hasSaved }: Pro
       preload(settings);
     }, 400);
     return () => clearTimeout(t);
-  }, [settings.lang, settings.preferGpu, settings.ttsEngine, settings.sttModels]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [settings.lang, settings.preferGpu, settings.ttsEngine, settings.indicVoice, settings.sttModels]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const set = <K extends keyof Settings>(k: K, v: Settings[K]) => onSettings({ ...settings, [k]: v });
 
@@ -358,6 +359,7 @@ export function Setup({ settings, onSettings, onStart, announce, hasSaved }: Pro
               <select value={settings.indicVoice} onChange={(e) => set('indicVoice', e.target.value as Settings['indicVoice'])} aria-describedby="indic-h">
                 <option value="auto">Auto: device voice, else MMS-TTS</option>
                 <option value="mms">MMS-TTS (in the browser)</option>
+                <option value="piper">Piper (open-source, female voice)</option>
                 <option value="system">System voice</option>
                 <option value="sarvam" disabled={!settings.sarvamKey}>
                   Sarvam Bulbul (cloud, needs key)
@@ -370,6 +372,7 @@ export function Setup({ settings, onSettings, onStart, announce, hasSaved }: Pro
           </p>
           <p className="hint" id="indic-h">
             The Indian-language voice is for Hindi, Kannada, Tamil and Telugu. MMS-TTS is from Meta (open weights). It can be slow on old devices.
+            {settings.indicVoice === 'piper' && ` ${piperHint(settings.lang)}`}
           </p>
           <Slider
             label="Speech rate"

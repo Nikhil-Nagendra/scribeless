@@ -1,5 +1,6 @@
 // Load the voice models for one language. Speech-to-text is required. Voices fall back to the system voice.
-import { getStt, recorder, speaker, sttModelFor, type Settings } from './instance';
+import { getStt, recorder, speaker, sttModelFor, type IndicVoice, type Settings } from './instance';
+import { piperVoiceForLang } from './piper-voices';
 import { hasSystemVoice, type Progress } from './engine';
 import { KOKORO_DEFAULT_VOICE, KOKORO_INDIAN_VOICE, type TtsEngine } from './engines';
 
@@ -7,7 +8,7 @@ export interface LoadReport {
   stt: string;
   device: string;
   englishVoice: TtsEngine;
-  indicVoice: 'auto' | 'mms' | 'system' | 'sarvam' | null;
+  indicVoice: IndicVoice | null;
 }
 
 /** Start downloads early (when the page opens), so Start is fast. No microphone needed. */
@@ -19,6 +20,13 @@ export function preload(s: Settings) {
     .then(() => performance.measure('scribeless:stt-load', { start: t0 }))
     .catch(() => undefined);
   loadEnglish(s).catch(() => undefined);
+  loadPiperIndic(s).catch(() => undefined);
+}
+
+/** Load the Piper voice for the chosen Indian language, when the helper chose Piper. If it fails, the speaker uses MMS. */
+function loadPiperIndic(s: Settings): Promise<void> {
+  const v = s.lang !== 'en' && s.indicVoice === 'piper' ? piperVoiceForLang(s.lang) : null;
+  return v ? speaker.loadPiper(v.id) : Promise.resolve();
 }
 
 /** Load the chosen English voice. An Indian voice that fails here is replaced by Kokoro af_heart when the app speaks. */
@@ -47,6 +55,7 @@ export async function loadVoices(s: Settings, onProgress: (p: Progress) => void)
   const model = sttModelFor(s, s.lang);
   // If the voice fails, the speaker uses Kokoro af_heart. The system voice is the last choice, and only if the device has one.
   loadEnglish(s).catch((e) => console.warn('English voice failed to load', e));
+  loadPiperIndic(s).catch((e) => console.warn('Piper voice failed to load. MMS will speak.', e));
   // Voices list can be empty until the browser loads it.
   if ('speechSynthesis' in window && !window.speechSynthesis.getVoices().length) {
     await new Promise((r) => {

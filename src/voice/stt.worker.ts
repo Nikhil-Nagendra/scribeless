@@ -8,6 +8,7 @@ import {
 } from '@huggingface/transformers';
 import { isLocalModel, type SttRequest, type SttResponse, type SttModelId } from './types';
 import { splitAtPauses, windowSeconds } from './windows';
+import { collapseRepeats, coverageOk, degenerate, MAX_TOKENS, mergeShortPieces, speechSeconds, splitInHalf } from './pieces';
 
 env.allowLocalModels = false;
 env.useBrowserCache = true;
@@ -149,7 +150,7 @@ type Asr = AutomaticSpeechRecognitionPipeline & {
  * This works for every Whisper variant, also fine-tunes whose config has no language table.
  * The optional prompt gives context (the question, Indian names). It never goes into the output.
  */
-async function decode(audio: Float32Array, lang: string, english: boolean, prompt?: string): Promise<string> {
+async function decode(audio: Float32Array, lang: string, english: boolean, prompt?: string): Promise<{ text: string; truncated: boolean }> {
   const a = asr as unknown as Asr;
   const id = (t: string) => a.tokenizer.model.tokens_to_ids.get(t);
   const sot = id('<|startoftranscript|>');
@@ -161,15 +162,56 @@ async function decode(audio: Float32Array, lang: string, english: boolean, promp
   const sop = id('<|startofprev|>');
   if (prompt && sop !== undefined) prefix = [sop, ...a.tokenizer.encode(' ' + prompt.trim(), { add_special_tokens: false }).slice(-200), ...prefix];
   const { input_features } = await a.processor(audio);
-  const out = await a.model.generate({ inputs: input_features, decoder_input_ids: prefix, max_new_tokens: 444 - prefix.length });
+  const limit = MAX_TOKENS - prefix.length;
+  const out = await a.model.generate({ inputs: input_features, decoder_input_ids: prefix, max_new_tokens: limit });
   const seq = out.tolist()[0].map(Number);
+  const generated = seq.slice(prefix.length);
+  // Reaching the token limit means the end of the piece is lost. The caller splits the piece.
+  const truncated = generated.length >= limit - 1;
   // A piece that hits the token limit can end in half a character. Remove that half.
-  return a.tokenizer.decode(seq.slice(prefix.length), { skip_special_tokens: true }).replace(/\uFFFD+$/u, '');
+  return { text: a.tokenizer.decode(generated, { skip_special_tokens: true }).replace(/\uFFFD+$/u, ''), truncated };
 }
 
-/** Whisper can fall into a loop ("ददददद...") or cut a character in half. Detect that. */
-function degenerate(text: string): boolean {
-  return /\uFFFD/.test(text) || /(.)\1{7,}/u.test(text) || /(\S+(?:\s+\S+){0,3})(?:\s+\1){3,}/u.test(text);
+type Piece = { text: string; unclear: boolean };
+
+/**
+ * Decode one piece so that no speech is lost. Order:
+ * 1. Decode with the context prompt (when allowed), then with no prompt.
+ * 2. When the text looks wrong, cut the piece in two at the quietest point. Decode each half the same way.
+ * 3. A piece shorter than twice MIN_SPLIT_SEC is not cut. Keep the best text with loops removed. Mark it unclear.
+ */
+async function decodePiece(piece: Float32Array, lang: string, english: boolean, prompt: string | undefined): Promise<Piece> {
+  const speech = speechSeconds(piece, 16000);
+  const indic = lang !== 'en';
+  let best = '';
+  const tries: (string | undefined)[] = prompt ? [prompt, undefined] : [undefined];
+  for (const p of tries) {
+    let r: { text: string; truncated: boolean };
+    try {
+      r = await decode(piece, lang, english, p);
+    } catch (e) {
+      if (!p) throw e;
+      console.warn('Prompted decode failed', e);
+      continue;
+    }
+    const text = r.text.trim();
+    if (!r.truncated && !degenerate(text) && coverageOk(text, speech, indic)) return { text, unclear: false };
+    const kept = collapseRepeats(text);
+    if (kept.length > best.length) best = kept;
+  }
+  const halves = splitInHalf(piece, 16000);
+  if (halves.length > 1) {
+    console.warn('Whisper output looked wrong; decoding two halves');
+    const parts: string[] = [];
+    let unclear = false;
+    for (const h of halves) {
+      const r = await decodePiece(h, lang, english, prompt && parts.length ? parts.join(' ').slice(-300) : prompt);
+      if (r.text) parts.push(r.text);
+      unclear ||= r.unclear;
+    }
+    return { text: parts.join(' '), unclear };
+  }
+  return { text: best, unclear: true };
 }
 
 // Only the original OpenAI models were trained with text prompts. Fine-tunes can break with one.
@@ -183,28 +225,17 @@ async function transcribe(id: number, audio: Float32Array, lang: string, prompt?
   const usePrompt = prompt && PROMPTABLE.test(model) ? prompt : undefined;
   // Cut long audio at pauses. Indian scripts need short pieces, or Whisper stops before the speech ends.
   const parts: string[] = [];
-  const pieces = splitAtPauses(audio, 16000, windowSeconds(lang === 'en'));
+  // A short piece joins its neighbour, so no audio is skipped.
+  const pieces = mergeShortPieces(splitAtPauses(audio, 16000, windowSeconds(lang === 'en')), 16000);
+  let unclear = false;
   for (const [n, piece] of pieces.entries()) {
-    if (piece.length < 16000 * 0.3) continue;
-    let text = '';
-    if (usePrompt) {
-      try {
-        text = await decode(piece, lang, english, n === 0 ? usePrompt : parts.join(' ').slice(-300));
-      } catch (e) {
-        console.warn('Prompted decode failed', e);
-      }
-      if (degenerate(text)) text = '';
-    }
-    if (!text) {
-      text = await decode(piece, lang, english);
-      if (degenerate(text)) {
-        console.warn('Whisper output looked broken; dropped:', text.slice(0, 80));
-        text = '';
-      }
-    }
-    if (text.trim()) parts.push(text.trim());
+    // Skip a piece only when it has no speech energy at all.
+    if (speechSeconds(piece, 16000) === 0) continue;
+    const r = await decodePiece(piece, lang, english, usePrompt ? (n === 0 ? usePrompt : parts.join(' ').slice(-300)) : undefined);
+    if (r.text) parts.push(r.text);
+    unclear ||= r.unclear;
   }
-  post({ type: 'result', id, text: parts.join(' ').trim(), ms: Math.round(performance.now() - t0) });
+  post({ type: 'result', id, text: parts.join(' ').trim(), ms: Math.round(performance.now() - t0), ...(unclear ? { warnings: ['unclear-part' as const] } : {}) });
 }
 
 ctx.onmessage = async (e: MessageEvent<SttRequest>) => {
