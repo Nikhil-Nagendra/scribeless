@@ -25,8 +25,12 @@ export const SCRIPT_PROMPT: Record<Lang, string> = {
   te: 'నమస్కారం. నా పేరు రాము. ఇది తెలుగు పరీక్ష.',
 };
 
+/** NVIDIA Parakeet is not a Whisper model. It has its own worker (parakeet.worker.ts). */
+export const PARAKEET_MODEL = 'istupakov/parakeet-tdt-0.6b-v2-onnx';
+export const isParakeet = (id: SttModelId) => id === PARAKEET_MODEL;
+
 /**
- * Open-source Whisper models that run in the browser. The Indian-language models are
+ * Open-source speech models that run in the browser. The Indian-language models are
  * Whisper fine-tunes trained on Indian speech (IIT Madras Speech Lab, vasista22), so they
  * understand Indian accents and names much better than the English-only models.
  */
@@ -36,6 +40,7 @@ export const STT_MODELS: SttModel[] = [
   { id: 'onnx-community/whisper-hindi-small-ONNX', label: 'Whisper small Hindi (trained on Indian Hindi speech)', size: 'about 250 MB', langs: ['hi'], gpuOnly: false, source: 'vasista22 / IIT Madras, Apache-2.0' },
   { id: 'onnx-community/whisper-kannada-base-ONNX', label: 'Whisper base Kannada (trained on Kannada speech)', size: 'about 140 MB', langs: ['kn'], gpuOnly: false, source: 'vasista22 / IIT Madras, Apache-2.0' },
   { id: 'onnx-community/whisper-small', label: 'Whisper small multilingual (fast; good for Tamil)', size: 'about 250 MB', langs: ['en', 'hi', 'kn', 'ta', 'te'], gpuOnly: false, source: 'OpenAI Whisper, MIT' },
+  { id: PARAKEET_MODEL, label: 'Parakeet TDT 0.6B (English; accurate and fast on the processor)', size: 'about 670 MB', langs: ['en'], gpuOnly: false, source: 'NVIDIA Parakeet, CC-BY-4.0' },
   { id: 'onnx-community/whisper-small.en', label: 'Whisper small English (fast; Indian names helped by a prompt)', size: 'about 250 MB', langs: ['en'], gpuOnly: false, source: 'OpenAI Whisper, MIT' },
   { id: 'onnx-community/whisper-base.en', label: 'Whisper base English-only (fast, weak on accents)', size: 'about 140 MB', langs: ['en'], gpuOnly: false, source: 'OpenAI Whisper, MIT' },
 ];

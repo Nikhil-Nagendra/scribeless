@@ -4,6 +4,7 @@
 import * as ort from 'onnxruntime-web';
 import createPiperPhonemize, { type PiperPhonemizeModule } from '@diffusionstudio/piper-wasm/build/piper_phonemize.js';
 import type { TtsRequest, TtsResponse } from './types';
+import { fetchCached } from './fetch-cached';
 import { audioLooksValid, phonemesToIds, splitText } from './tts-text';
 import { asPiperVoiceId, PIPER_VOICES, piperConfigUrl, piperModelUrl, pickSpeakerId, speakerFeed, type PiperVoice } from './piper-voices';
 
@@ -34,44 +35,6 @@ let phonemizer: PiperPhonemizeModule | null = null;
 let onLine: ((line: string) => void) | null = null;
 let current = 0;
 let lock: Promise<unknown> = Promise.resolve();
-
-/** Download a file, or read it from the cache. The cache gets the file only when the download is complete. */
-async function fetchCached(url: string, onBytes?: (loaded: number, total: number) => void): Promise<ArrayBuffer> {
-  let cache: Cache | null = null;
-  try {
-    cache = await caches.open(CACHE);
-    const hit = await cache.match(url);
-    if (hit) return await hit.arrayBuffer();
-  } catch {
-    cache = null;
-  }
-  const res = await fetch(url);
-  if (!res.ok || !res.body) throw new Error(`Download failed (${res.status}): ${url}`);
-  const total = Number(res.headers.get('content-length')) || 0;
-  const reader = res.body.getReader();
-  const parts: Uint8Array[] = [];
-  let loaded = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    parts.push(value);
-    loaded += value.length;
-    onBytes?.(loaded, total || loaded);
-  }
-  if (total && loaded !== total) throw new Error('Download was cut short');
-  const bytes = new Uint8Array(loaded);
-  let at = 0;
-  for (const p of parts) {
-    bytes.set(p, at);
-    at += p.length;
-  }
-  try {
-    await cache?.put(url, new Response(bytes, { headers: { 'content-type': 'application/octet-stream' } }));
-  } catch (e) {
-    console.warn('Could not save the Piper model for offline use', e);
-  }
-  return bytes.buffer;
-}
 
 async function startPhonemizer(): Promise<PiperPhonemizeModule> {
   // One module serves every call. "noExitRuntime" keeps it alive after callMain.
@@ -132,7 +95,7 @@ async function load(voice: PiperVoice) {
       }
       post({ type: 'progress', loaded: l, total: t });
     };
-    const [json, model] = await Promise.all([fetchCached(piperConfigUrl(voice)), fetchCached(piperModelUrl(voice), report('model'))]);
+    const [json, model] = await Promise.all([fetchCached(CACHE, piperConfigUrl(voice)), fetchCached(CACHE, piperModelUrl(voice), report('model'))]);
     config = JSON.parse(new TextDecoder().decode(json)) as PiperConfig;
     sid = pickSpeakerId(config.speaker_id_map, voice.speaker);
     session = await ort.InferenceSession.create(new Uint8Array(model), { executionProviders: ['wasm'] });
