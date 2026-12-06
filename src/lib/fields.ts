@@ -134,3 +134,73 @@ export function cleanCandidate(raw: string): string {
   }
   return out.join('').replace(/^(DOUBLE|TRIPLE)$/, '').slice(0, 40);
 }
+
+/**
+ * Strict spelled name. Accepts only letters said one by one, or capital-letter words.
+ * "S A G A R", "es ay gee ay are", "SAGAR", "RAVI KUMAR" -> Title Case. "Sagar" -> null.
+ */
+export function spellName(raw: string): string | null {
+  const spelled = spelledName(raw);
+  if (spelled) return spelled;
+  // Whisper often joins spelled letters into one capitals word.
+  const tokens = raw
+    .trim()
+    .split(/\s+/)
+    .map((x) => x.replace(/^[.,!?;:।'"]+|[.,!?;:।'"]+$/g, ''));
+  if (!tokens.length || !tokens.every((x) => /^[A-Z]{2,}$/.test(x))) return null;
+  return tokens.map((x) => titleCase(x.toLowerCase())).join(' ');
+}
+
+const CANDIDATE_LEADS = [
+  ['my', 'candidate', 'roll', 'number', 'is'], ['my', 'roll', 'number', 'is'], ['my', 'roll', 'number'], ['roll', 'number', 'is'],
+  ['roll', 'number'], ['number', 'is'], ['mera', 'roll', 'number'], ['meraa', 'roll', 'number'], ['मेरा', 'रोल', 'नंबर'],
+  ['मेरा', 'रोल', 'नम्बर'], ['रोल', 'नंबर'],
+].map((l) => l.map(fold));
+const CANDIDATE_TRAILS = ['hai', 'है'].map(fold);
+
+/** One spoken token as one character (digit or letter), or undefined. */
+function charOf(w: string): string | undefined {
+  if (/^\d$/.test(w)) return w;
+  const d = DIGITS[w];
+  if (d !== undefined) return d;
+  const l = letterOf(w);
+  return l ? l.toUpperCase() : undefined;
+}
+
+/**
+ * Strict roll number. Every token must be a digit, a digit word, a letter, a letter name, or double/triple.
+ * "one two three A" -> "123A". Any other word -> null.
+ */
+export function spellCandidate(raw: string): string | null {
+  let ws = speechWords(raw);
+  for (let again = true; again; ) {
+    again = false;
+    for (const lead of CANDIDATE_LEADS) {
+      if (ws.length >= lead.length && lead.every((x, i) => ws[i] === x)) {
+        ws = ws.slice(lead.length);
+        again = true;
+        break;
+      }
+    }
+  }
+  if (ws.length && CANDIDATE_TRAILS.includes(ws[ws.length - 1])) ws = ws.slice(0, -1);
+  let out = '';
+  for (let i = 0; i < ws.length; i++) {
+    const w = ws[i];
+    const rep = REPEATS[w];
+    if (rep) {
+      const c = ws[i + 1] ? charOf(ws[i + 1]) : undefined;
+      if (!c) return null;
+      out += c.repeat(rep === 'double' ? 2 : 3);
+      i++;
+    } else if (/^\d+$/.test(w)) out += w;
+    // Whisper often joins spoken characters into one token: "AB123", "2024CS015".
+    else if (/^[a-z0-9]+$/.test(w) && /\d/.test(w)) out += w.toUpperCase();
+    else {
+      const c = charOf(w);
+      if (!c) return null;
+      out += c;
+    }
+  }
+  return out ? out.slice(0, 40) : null;
+}

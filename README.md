@@ -45,9 +45,13 @@ The student does not learn any keys. A helper picks the paper and presses **Star
 ```
 App:  Welcome to Scribeless. Which language do you want to use? English, Hindi, Kannada, Tamil, or Telugu?
 You:  Hindi.
-App:  आपने हिन्दी चुनी। आपका नाम क्या है?
-You:  मेरा नाम सागर है।
-App:  मैंने सागर सुना। क्या यह सही है? हाँ या ना बोलिए।
+App:  आपने हिन्दी चुनी। अपने नाम की स्पेलिंग बोलिए। एक बार में एक अक्षर बोलिए।
+You:  एस ए जी ए आर
+App:  मैंने सुना S, A, G, A, R। आपका नाम Sagar है। क्या यह सही है? हाँ या नहीं बोलिए।
+You:  हाँ।
+App:  अपना रोल नंबर बोलिए। एक बार में एक अंक या अक्षर बोलिए।
+You:  एक दो तीन ए
+App:  मैंने सुना 1, 2, 3, A। क्या यह सही है? हाँ या नहीं बोलिए।
 You:  हाँ।
 App:  ... प्रश्न 1 ... अपना उत्तर बोलिए।
 You:  (answer)            -> written word for word, then read back
@@ -95,7 +99,7 @@ You:  अगला प्रश्न          -> a command: goes to question 2
 ## Use it in an exam
 
 1. **Helper:** open the app, choose the paper (10 demo papers: Maths 10 and 12, Science, English, Social Science, Hindi, Kannada, Tamil, Telugu, and a 3-question quick demo) and the language. Optionally type the student's name and roll number. Press **Start**.
-2. **Student:** from here on, only talk. The app asks the language, the name and the roll number, and confirms each with yes / no. If the name is still wrong after two tries, it asks the student to spell it.
+2. **Student:** from here on, only talk. The app asks the language. Then it asks the student to spell the name, one letter at a time, and to say "space" between two names. Then it asks for the roll number, one digit or letter at a time. The app reads each value back once. Example: "I heard S, A, G, A, R. Your name is Sagar. Is that correct?" The student says "yes", "okay", "next" or "correct" to continue. The same words in Hindi, Kannada, Tamil and Telugu also work. "No" asks again. The student can also spell a new value instead.
 3. An optional spoken guide (about one minute) with a practice answer and a practice command.
 4. The student says **"start"**. The timer starts and the app reads question 1.
 
@@ -165,7 +169,8 @@ src/lib/math/      fixed rules: spoken maths to LaTeX, and LaTeX to speech (with
 src/lib/commands.ts voice commands in 5 languages (fixed rules; strict whole-take match)
 src/lib/i18n.ts     spoken prompts in English, Hindi, Kannada, Tamil, Telugu
 src/lib/options.ts  multiple-choice and true/false answers
-src/lib/fields.ts   clean spoken name and roll number (sign-in only)
+src/lib/fields.ts   read the spelled name and roll number (sign-in only)
+src/lib/confirm.ts  read yes / no answers in five languages (sign-in only)
 src/voice/         voice detector + recorder, turn-taking, Whisper / Kokoro / MMS workers, Sarvam client
 src/exam/          exam format (written, multiple choice, true/false) and 10 demo papers
 src/store/         session autosave, audio storage (IndexedDB), export

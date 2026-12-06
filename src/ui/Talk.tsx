@@ -3,7 +3,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { t, langInfo, matchLanguage, type Lang, type MsgKey } from '../lib/i18n';
 import { COMMAND_SAY, COMMANDS, matchCommand } from '../lib/commands';
-import { cleanCandidate, cleanName, spelledName } from '../lib/fields';
+import { spellCandidate, spellName } from '../lib/fields';
+import { isAffirmative, readReply } from '../lib/confirm';
 import { formatTranscript } from '../lib/math';
 import { turns, type HearOptions } from '../voice/converse';
 import { live, recorder, speaker, sttModelFor, type Settings } from '../voice/instance';
@@ -23,15 +24,15 @@ interface Props {
   onDone: (student: { name: string; candidate: string }) => void;
 }
 
-// Whisper spells Indian names better when it sees some first.
-const NAME_PROMPT = 'My name is Sagar. My name is Priya Lakshmi. My name is Venkatesh. My name is Mohammed Irfan. My name is Harpreet Kaur. My name is Ananya.';
+// Whisper writes letters when the prompt shows letters.
+const NAME_PROMPT = 'S A G A R. P R I Y A space L A K S H M I. V E N K A T E S H.';
 const LANG_PROMPT = 'English. Hindi. Kannada. Tamil. Telugu. हिंदी. ಕನ್ನಡ. தமிழ். తెలుగు.';
 
-const yesNo = (text: string): boolean | null => {
-  const c = matchCommand(text)?.command;
-  return c === 'yes' ? true : c === 'no' ? false : null;
-};
-const spell = (s: string) => s.split('').join(' ');
+// Split by visible character, so a name typed in an Indian script keeps its vowel signs.
+const chars = (s: string) => Array.from(new Intl.Segmenter().segment(s), (x) => x.segment);
+const commas = (s: string) => chars(s).join(', ');
+/** "RAVI KUMAR" -> "R, A, V, I. K, U, M, A, R" */
+const nameLetters = (name: string) => name.toUpperCase().split(' ').map(commas).join('. ');
 
 export function Talk({ exam, settings, onSettings, student, onDone }: Props) {
   const [lines, setLines] = useState<Line[]>([]);
@@ -80,36 +81,33 @@ export function Talk({ exam, settings, onSettings, student, onDone }: Props) {
       await sayK('ready');
     }
 
-    /** Ask, confirm with yes/no, and retry. The student can also just say the value again. */
+    /** Ask, parse the spelled value, read it back once, and wait for yes. "No" asks again. */
     async function askValue(o: {
       first: string;
       ask: MsgKey;
       again: MsgKey;
       confirm: MsgKey;
-      clean: (raw: string) => string;
-      show: (v: string) => string;
-      spellKey?: MsgKey;
-      spell?: (raw: string) => string | null;
+      parse: (raw: string) => string | null;
+      say: (v: string) => Record<string, string>;
       hear: HearOptions;
     }): Promise<string> {
       let value = o.first;
-      for (let tries = 0; tries < 6 && alive; tries++) {
+      let asked = false;
+      for (let tries = 0; tries < 8 && alive; tries++) {
         if (!value) {
-          const useSpell = tries >= 3 && o.spellKey;
-          const h = await askK(useSpell ? o.spellKey! : tries ? o.again : o.ask, undefined, o.hear);
+          const h = await askK(asked ? o.again : o.ask, undefined, o.hear);
+          asked = true;
           if (!h?.text) continue;
-          value = (useSpell && o.spell?.(h.text)) || o.clean(h.text);
-          if (!value) {
-            await sayK('notUnderstood');
-            continue;
-          }
+          value = o.parse(h.text) ?? '';
+          if (!value) continue; // The next loop says the "again" prompt.
         }
-        const c = await askK(o.confirm, { [o.confirm === 'confirmName' ? 'name' : 'code']: o.show(value) }, { ...o.hear, silenceMs: 1200 });
+        const c = await askK(o.confirm, o.say(value), { ...o.hear, silenceMs: 1200 });
         if (!c?.text) continue;
-        const yn = yesNo(c.text);
-        if (yn === true) return value;
-        if (yn === false) value = '';
-        else value = (o.spell?.(c.text) ?? null) || o.clean(c.text); // They said the value again.
+        const r = readReply(c.text, o.parse);
+        if (r.kind === 'yes') return value;
+        if (r.kind === 'no') value = '';
+        else if (r.kind === 'value') value = r.value;
+        else await sayK('sayYesOrNo');
       }
       return value;
     }
@@ -135,7 +133,7 @@ export function Talk({ exam, settings, onSettings, student, onDone }: Props) {
         for (let i = 0; i < 3 && alive; i++) {
           const h = await askK('askLanguage', undefined, { prompt: LANG_PROMPT, silenceMs: 1200, keyterms: ['English', 'Hindi', 'Kannada', 'Tamil', 'Telugu'] });
           if (!h?.text) continue;
-          const lang = matchLanguage(h.text) ?? (yesNo(h.text) ? L() : null);
+          const lang = matchLanguage(h.text) ?? (isAffirmative(h.text) ? L() : null);
           if (!lang) {
             await sayK('notUnderstood');
             continue;
@@ -152,10 +150,8 @@ export function Talk({ exam, settings, onSettings, student, onDone }: Props) {
         ask: 'askName',
         again: 'askNameAgain',
         confirm: 'confirmName',
-        clean: cleanName,
-        show: (v) => v,
-        spellKey: 'askSpellName',
-        spell: spelledName,
+        parse: spellName,
+        say: (v) => ({ name: v, letters: nameLetters(v) }),
         hear: { prompt: NAME_PROMPT, silenceMs: 1400, keyterms: student.name ? [student.name] : [] },
       });
       setWho((w) => ({ ...w, name }));
@@ -165,9 +161,9 @@ export function Talk({ exam, settings, onSettings, student, onDone }: Props) {
         ask: 'askCandidate',
         again: 'noNumber',
         confirm: 'confirmCandidate',
-        clean: cleanCandidate,
-        show: spell,
-        hear: { prompt: 'My roll number is 1 2 3 4 5 6.', silenceMs: 1600 },
+        parse: spellCandidate,
+        say: (v) => ({ code: commas(v) }),
+        hear: { prompt: '1 2 3 4 5 6. A B 1 2 3.', silenceMs: 1600 },
       });
       setWho({ name, candidate });
       if (!alive) return;
@@ -175,7 +171,7 @@ export function Talk({ exam, settings, onSettings, student, onDone }: Props) {
 
       // Optional guide, with practice.
       const g = await askK('guideOffer', undefined, { silenceMs: 1200 });
-      if (g?.text && yesNo(g.text) !== false) {
+      if (g?.text && readReply(g.text, () => null).kind !== 'no') {
         await sayK('guideHow');
         await sayK('guideCommands');
         await sayK('guideFix');
