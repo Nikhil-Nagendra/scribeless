@@ -3,6 +3,7 @@
 import { KokoroTTS } from 'kokoro-js';
 import { env } from '@huggingface/transformers';
 import type { TtsRequest, TtsResponse } from './types';
+import { splitText } from './tts-text';
 
 // Load ONNX Runtime from this site, not from a CDN.
 env.allowLocalModels = false;
@@ -21,8 +22,24 @@ function post(msg: TtsResponse, transfer: Transferable[] = []) {
   ctx.postMessage(msg, transfer);
 }
 
-async function load(preferGpu: boolean) {
-  if (tts) return;
+// Voices that kokoro-js does not list, for example hf_alpha (Hindi, female). Their style files are in the model
+// repository (voices/hf_alpha.bin). kokoro-js loads a voice file by any name. It only checks the name in generate().
+// The check below accepts these names and returns "b" (British English phonemes), so English text works.
+const EXTRA_VOICE = /^h[fm]_/;
+const warm = new Set<string>();
+let deviceUsed: 'webgpu' | 'wasm' = 'wasm';
+
+async function load(preferGpu: boolean, voice = 'af_heart') {
+  if (!tts) await loadModel(preferGpu);
+  // Warm up. The first run compiles GPU shaders and is slow. It also saves the voice file for offline use.
+  if (!warm.has(voice)) {
+    await tts!.generate('Ready.', { voice: voice as never });
+    warm.add(voice);
+  }
+  post({ type: 'ready', device: deviceUsed });
+}
+
+async function loadModel(preferGpu: boolean) {
   // On a GPU, use the full model (fast). On the processor, use the small 8-bit model (about 90 MB).
   const device = preferGpu && 'gpu' in navigator ? 'webgpu' : 'wasm';
   const files = new Map<string, { loaded: number; total: number }>();
@@ -42,31 +59,9 @@ async function load(preferGpu: boolean) {
       }
     },
   } as never);
-  // Warm up. The first run compiles GPU shaders and is slow.
-  await tts.generate('Ready.', { voice: 'af_heart' as never });
-  post({ type: 'ready', device });
-}
-
-// Split text into short parts. Short parts start to play sooner.
-function splitText(text: string): string[] {
-  const parts = text.match(/[^.!?;:\n]+[.!?;:]*|\n+/g) ?? [text];
-  const out: string[] = [];
-  for (const p of parts) {
-    const t = p.trim();
-    if (!t) continue;
-    // Kokoro limits input length. Split long parts at commas.
-    if (t.length > 220) {
-      let buf = '';
-      for (const w of t.split(/(?<=,)\s+|\s+/)) {
-        if ((buf + ' ' + w).length > 200) {
-          out.push(buf.trim());
-          buf = w;
-        } else buf += ' ' + w;
-      }
-      if (buf.trim()) out.push(buf.trim());
-    } else out.push(t);
-  }
-  return out;
+  const check = (tts as unknown as { _validate_voice(v: string): string })._validate_voice.bind(tts);
+  (tts as unknown as { _validate_voice(v: string): string })._validate_voice = (v) => (EXTRA_VOICE.test(v) ? 'b' : check(v));
+  deviceUsed = device;
 }
 
 async function speak(id: number, text: string, voice: string, speed: number) {
@@ -81,6 +76,10 @@ async function speak(id: number, text: string, voice: string, speed: number) {
     const audio = await job;
     if (current !== id) return;
     const pcm = audio.audio as Float32Array;
+    // Some voices peak above 1. The sound card would clip them, so scale those down.
+    let peak = 0;
+    for (const v of pcm) peak = Math.max(peak, Math.abs(v));
+    if (peak > 0.98) for (let i = 0; i < pcm.length; i++) pcm[i] *= 0.98 / peak;
     post({ type: 'chunk', id, audio: pcm, sampleRate: audio.sampling_rate }, [pcm.buffer]);
   }
   post({ type: 'done', id });
@@ -89,7 +88,7 @@ async function speak(id: number, text: string, voice: string, speed: number) {
 ctx.onmessage = async (e: MessageEvent<TtsRequest | { type: 'cancel' }>) => {
   const msg = e.data;
   try {
-    if (msg.type === 'load') await load(msg.preferGpu);
+    if (msg.type === 'load') await load(msg.preferGpu, msg.voice);
     else if (msg.type === 'cancel') current = -1;
     else if (msg.type === 'speak') await speak(msg.id, msg.text, msg.voice, msg.speed);
   } catch (err) {

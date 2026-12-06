@@ -3,7 +3,9 @@
  * - Precaches the app shell (HTML, JS, CSS, ONNX Runtime wasm, icons) so the app opens with no network.
  * - Does NOT cache model files. transformers.js already stores every model file it downloads
  *   (Hugging Face and this site's models/ folder) in the Cache API ("transformers-cache"), and
- *   kokoro-js stores its voices in "kokoro-voices". Caching them here too would double ~300 MB.
+ *   kokoro-js stores its voices in "kokoro-voices". The Piper worker stores its voice model in "piper-models".
+ *   Caching them here too would double ~300 MB.
+ * - The Piper phonemizer files (piper/, about 19 MB) come from this site. They are saved on first use, not at install.
  */
 const VERSION = '__VERSION__';
 const FILES = __FILES__;
@@ -49,7 +51,7 @@ self.addEventListener('fetch', (event) => {
       if (hit) return hit;
       const res = await fetch(req);
       // Hashed build files never change, so save any that were not precached (spare fonts, wasm).
-      if (res.ok && path.startsWith(BASE + 'assets/')) cache.put(req, res.clone()).catch(() => undefined);
+      if (res.ok && (path.startsWith(BASE + 'assets/') || path.startsWith(BASE + 'piper/'))) cache.put(req, res.clone()).catch(() => undefined);
       return res;
     }),
   );

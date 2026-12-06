@@ -1,11 +1,12 @@
 // Load the voice models for one language. Speech-to-text is required. Voices fall back to the system voice.
 import { getStt, recorder, speaker, sttModelFor, type Settings } from './instance';
 import { hasSystemVoice, type Progress } from './engine';
+import { KOKORO_DEFAULT_VOICE, KOKORO_INDIAN_VOICE, type TtsEngine } from './engines';
 
 export interface LoadReport {
   stt: string;
   device: string;
-  englishVoice: 'kokoro' | 'system';
+  englishVoice: TtsEngine;
   indicVoice: 'auto' | 'mms' | 'system' | 'sarvam' | null;
 }
 
@@ -17,7 +18,18 @@ export function preload(s: Settings) {
     // Load time, for checking cold (download) against warm (saved) starts: performance.getEntriesByName('scribeless:stt-load').
     .then(() => performance.measure('scribeless:stt-load', { start: t0 }))
     .catch(() => undefined);
-  if (s.ttsEngine === 'kokoro') speaker.loadKokoro(s.preferGpu).catch(() => undefined);
+  loadEnglish(s).catch(() => undefined);
+}
+
+/** Load the chosen English voice. An Indian voice that fails here is replaced by Kokoro af_heart when the app speaks. */
+function loadEnglish(s: Settings): Promise<void> {
+  if (s.ttsEngine === 'kokoro') return speaker.loadKokoro(s.preferGpu);
+  if (s.ttsEngine === 'kokoro-in') {
+    // Also save the default voice file (small), so the fallback works offline.
+    return speaker.loadKokoro(s.preferGpu, KOKORO_INDIAN_VOICE).then(() => speaker.loadKokoro(s.preferGpu, KOKORO_DEFAULT_VOICE));
+  }
+  if (s.ttsEngine === 'piper-in') return speaker.loadPiper();
+  return Promise.resolve();
 }
 
 /**
@@ -33,11 +45,8 @@ export async function loadVoices(s: Settings, onProgress: (p: Progress) => void)
   const stt = getStt();
   stt.onProgress = onProgress;
   const model = sttModelFor(s, s.lang);
-  if (s.ttsEngine === 'kokoro') {
-    speaker.loadKokoro(s.preferGpu).catch(() => {
-      speaker.engine = 'system';
-    });
-  }
+  // If the voice fails, the speaker uses Kokoro af_heart. The system voice is the last choice, and only if the device has one.
+  loadEnglish(s).catch((e) => console.warn('English voice failed to load', e));
   // Voices list can be empty until the browser loads it.
   if ('speechSynthesis' in window && !window.speechSynthesis.getVoices().length) {
     await new Promise((r) => {

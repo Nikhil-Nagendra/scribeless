@@ -7,6 +7,7 @@ import { LANGS, langInfo, type Lang } from '../lib/i18n';
 import { modelsFor } from '../voice/types';
 import { KOKORO_VOICES, getStt, hasWebGpu, live, recorder, speaker, sttModelFor, type Settings } from '../voice/instance';
 import { preload } from '../voice/loader';
+import { TTS_ENGINES } from '../voice/engines';
 import type { Progress } from '../voice/engine';
 import { LoadCard } from './LoadCard';
 import { MicPanel } from './MicPanel';
@@ -69,6 +70,7 @@ export function Setup({ settings, onSettings, onStart, announce, hasSaved }: Pro
   const [exam, setExam] = useState<Exam>(SAMPLE_EXAMS.find((e) => e.id === 'quick-demo') ?? SAMPLE_EXAMS[0]);
   const [examError, setExamError] = useState('');
   const [prog, setProg] = useState<Progress | null>(null);
+  const [voiceProg, setVoiceProg] = useState<Progress | null>(null);
   const [state, setState] = useState<'idle' | 'loading' | 'error'>('idle');
   const [error, setError] = useState('');
   const gpu = hasWebGpu();
@@ -76,6 +78,8 @@ export function Setup({ settings, onSettings, onStart, announce, hasSaved }: Pro
   useEffect(() => {
     const t = setTimeout(() => {
       getStt().onProgress = setProg;
+      speaker.onProgress = setVoiceProg;
+      setVoiceProg(null);
       preload(settings);
     }, 400);
     return () => clearTimeout(t);
@@ -172,6 +176,15 @@ export function Setup({ settings, onSettings, onStart, announce, hasSaved }: Pro
             model={info?.label}
             size={`${mb(prog.loaded)} of ${mb(prog.total)}`}
             status="Only the first time. Next time, it loads from this device. You can press Start now."
+          />
+        )}
+        {voiceProg?.total && pct(voiceProg) < 100 && settings.ttsEngine !== 'system' && (
+          <LoadCard
+            title="Getting the English voice ready"
+            percent={pct(voiceProg)}
+            model={TTS_ENGINES.find((o) => o.id === settings.ttsEngine)?.label}
+            size={`${mb(voiceProg.loaded)} of ${mb(voiceProg.total)}`}
+            status="Only the first time. Next time, it loads from this device."
           />
         )}
         {error && (
@@ -320,9 +333,12 @@ export function Setup({ settings, onSettings, onStart, announce, hasSaved }: Pro
           <div className="row">
             <label className="field">
               <span className="flabel">English voice</span>
-              <select value={settings.ttsEngine} onChange={(e) => set('ttsEngine', e.target.value as Settings['ttsEngine'])}>
-                <option value="kokoro">Kokoro natural voice (open source)</option>
-                <option value="system">System voice (no download)</option>
+              <select value={settings.ttsEngine} onChange={(e) => set('ttsEngine', e.target.value as Settings['ttsEngine'])} aria-describedby="tts-h">
+                {TTS_ENGINES.map((o) => (
+                  <option key={o.id} value={o.id}>
+                    {o.label}
+                  </option>
+                ))}
               </select>
             </label>
             {settings.ttsEngine === 'kokoro' && (
@@ -349,6 +365,9 @@ export function Setup({ settings, onSettings, onStart, announce, hasSaved }: Pro
               </select>
             </label>
           </div>
+          <p className="hint" id="tts-h">
+            {TTS_ENGINES.find((o) => o.id === settings.ttsEngine)?.hint}
+          </p>
           <p className="hint" id="indic-h">
             The Indian-language voice is for Hindi, Kannada, Tamil and Telugu. MMS-TTS is from Meta (open weights). It can be slow on old devices.
           </p>

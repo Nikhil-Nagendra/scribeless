@@ -13,9 +13,11 @@
     "lint": "oxlint src"
   },
   "dependencies": {
+    "@diffusionstudio/piper-wasm": "^1.0.0",
     "@huggingface/transformers": "^3.8.1",
     "katex": "^0.19.1",
     "kokoro-js": "^1.2.1",
+    "onnxruntime-web": "^1.22.0-dev.20250409-89f8206ba4",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },

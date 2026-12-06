@@ -85,12 +85,13 @@ You:  अगला प्रश्न          -> a command: goes to question 2
    **Optional:** Sarvam AI's Saaras v4 (cloud, trained on Indian speech) if the helper pastes an API key. Off by default; the app warns that audio then leaves the device. The local model stays loaded as the backup.
 3. **Decide: command or answer.** A take is a command **only if the whole take is a command phrase** ("next question", "अगला प्रश्न", "ಮುಂದಿನ ಪ್ರಶ್ನೆ"). "Next, we add 5 to both sides" is an answer. Rules: [src/lib/commands.ts](src/lib/commands.ts).
 4. **Write.** Written questions: the exact words, with spoken maths turned into LaTeX by fixed rules ([src/lib/math](src/lib/math)). Multiple choice: "option B" / "बी" / "ಬಿ". True/false: "true" / "सही" / "ತಪ್ಪು".
-5. **Read back.** English: Kokoro-82M or the system voice (can be Indian English). Hindi, Kannada, Tamil, Telugu: Meta MMS-TTS in the browser, the system voice, or Sarvam Bulbul (opt-in). Mixed text is split by script, so English words and digits inside a Hindi sentence are still spoken.
+5. **Read back.** English: Kokoro-82M (default, American), Kokoro with a Hindi voice (`hf_alpha`, speaks English with an Indian accent), Piper Indian English (`en_IN-spicor`), or the system voice. The helper chooses on the setup page. The app downloads the chosen voice there the first time. Later it loads from the browser cache and works offline. If an Indian voice fails, Kokoro `af_heart` speaks instead. Hindi, Kannada, Tamil, Telugu: Meta MMS-TTS in the browser, the system voice, or Sarvam Bulbul (opt-in). Mixed text is split by script, so English words and digits inside a Hindi sentence are still spoken.
 
 | Part | Tool | Licence |
 | --- | --- | --- |
 | Speech-to-text | Whisper large-v3-turbo / small / base (OpenAI); Hindi, Kannada, Telugu fine-tunes by vasista22 / IIT Madras (ONNX) | MIT / Apache-2.0 |
-| Text-to-speech | Kokoro-82M (English); MMS-TTS hin/kan/tam/tel (Indian languages) | Apache-2.0 / CC-BY-NC-4.0 |
+| Text-to-speech | Kokoro-82M (English, and its Hindi voice `hf_alpha` for Indian-accent English); MMS-TTS hin/kan/tam/tel (Indian languages) | Apache-2.0 / CC-BY-NC-4.0 |
+| Text-to-speech (Indian English) | Piper `en_IN-spicor` voice from [navgurukul-ai-labs/text-to-speech-en-IN-piper](https://huggingface.co/navgurukul-ai-labs/text-to-speech-en-IN-piper); espeak-ng phonemizer (`@diffusionstudio/piper-wasm`, MIT build of espeak-ng, GPL-3.0 code) | **AGPL-3.0** (model card). The project owner accepted this licence for this voice. Source stays open and linked here. |
 | Optional cloud | Sarvam Saaras v4 (STT), Bulbul v3 (TTS) — only with the helper's own key | commercial API |
 | Model runtime | transformers.js 3, ONNX Runtime Web | Apache-2.0 / MIT |
 | Maths display | KaTeX (HTML and MathML) | MIT |
@@ -171,7 +172,7 @@ src/lib/i18n.ts     spoken prompts in English, Hindi, Kannada, Tamil, Telugu
 src/lib/options.ts  multiple-choice and true/false answers
 src/lib/fields.ts   read the spelled name and roll number (sign-in only)
 src/lib/confirm.ts  read yes / no answers in five languages (sign-in only)
-src/voice/         voice detector + recorder, turn-taking, Whisper / Kokoro / MMS workers, Sarvam client
+src/voice/         voice detector + recorder, turn-taking, Whisper / Kokoro / Piper / MMS workers, Sarvam client
 src/exam/          exam format (written, multiple choice, true/false) and 10 demo papers
 src/store/         session autosave, audio storage (IndexedDB), export
 src/ui/            setup + voice sign-in, guide, exam and finish screens

@@ -2,6 +2,7 @@
 import { Earcons, Speaker, SttClient } from './engine';
 import { Recorder } from './recorder';
 import { defaultSttModel, STT_MODELS, type SttModelId } from './types';
+import { normalizeEngine, type TtsEngine } from './engines';
 import type { Lang } from '../lib/i18n';
 
 export const recorder = new Recorder();
@@ -19,8 +20,8 @@ export interface Settings {
   /** Model per language. Empty = the best default for this device. */
   sttModels: Partial<Record<Lang, SttModelId>>;
   preferGpu: boolean;
-  /** English voice. */
-  ttsEngine: 'kokoro' | 'system';
+  /** English voice engine. */
+  ttsEngine: TtsEngine;
   /** Voice for Indian languages. */
   indicVoice: 'auto' | 'mms' | 'system' | 'sarvam';
   /** Speech-to-text engine. Sarvam is cloud and opt-in. */
@@ -83,10 +84,17 @@ export function sttModelFor(s: Settings, lang: Lang): SttModelId {
   return m ? m.id : defaultSttModel(lang, gpu);
 }
 
+/** Merge saved settings with the defaults. A saved value that this version does not know gives the default. */
+export function migrateSettings(saved: Partial<Settings>): Settings {
+  const s = { ...defaultSettings(), ...saved };
+  s.ttsEngine = normalizeEngine(saved.ttsEngine);
+  return s;
+}
+
 export function loadSettings(): Settings {
   try {
     const raw = localStorage.getItem(KEY);
-    if (raw) return { ...defaultSettings(), ...(JSON.parse(raw) as Partial<Settings>) };
+    if (raw) return migrateSettings(JSON.parse(raw) as Partial<Settings>);
   } catch {
     /* use defaults */
   }

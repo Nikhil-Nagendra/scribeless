@@ -46,7 +46,8 @@ function pwa(): Plugin {
       // Left out of the install download, but saved on first use by the service worker:
       // the bundler's spare copy of the ONNX Runtime wasm (the app loads ort/ instead) and the
       // KaTeX .ttf/.woff fonts (every current browser takes .woff2).
-      const lazy = (rel: string) => /^assets\/ort-wasm/.test(rel) || /\.(ttf|woff)$/.test(rel);
+      // Piper phonemizer (piper/, about 19 MB): save it on first use only, so users of other voices do not download it.
+      const lazy = (rel: string) => /^assets\/ort-wasm/.test(rel) || /\.(ttf|woff)$/.test(rel) || rel.startsWith('piper/');
       const files: string[] = [];
       const walk = (dir: string) => {
         for (const name of readdirSync(dir)) {

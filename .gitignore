@@ -26,5 +26,6 @@ dist-ssr
 .env
 public/__test
 public/ort
+public/piper
 .tmp
 .claude

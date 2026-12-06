@@ -2,6 +2,7 @@
 import type { MmsResponse, SttModelId, SttResponse, TtsResponse } from './types';
 import type { Lang } from '../lib/i18n';
 import { sarvamSpeak } from './sarvam';
+import { KOKORO_DEFAULT_VOICE, KOKORO_INDIAN_VOICE, type TtsEngine } from './engines';
 
 export type Progress = { loaded: number; total: number };
 
@@ -139,6 +140,7 @@ export function pickVoice<V extends { name: string; lang: string; localService?:
 
 export class Speaker {
   private worker: Worker | null = null;
+  private piper: Worker | null = null;
   private mms: Worker | null = null;
   private ctx: AudioContext | null = null;
   private nextId = 1;
@@ -151,7 +153,11 @@ export class Speaker {
   private mmsLoad: { resolve: () => void; reject: (e: Error) => void } | null = null;
   private mmsReady = new Set<Lang>();
   kokoroReady = false;
-  engine: 'kokoro' | 'system' = 'kokoro';
+  piperReady = false;
+  /** Kokoro voice files that are loaded and tested. */
+  private kokoroVoices = new Set<string>();
+  private preferGpu = true;
+  engine: TtsEngine = 'kokoro';
   indicEngine: 'auto' | 'mms' | 'system' | 'sarvam' = 'auto';
   sarvamKey = '';
   lang: Lang = 'en';
@@ -160,8 +166,10 @@ export class Speaker {
   onProgress: ((p: Progress) => void) | null = null;
   onSpeaking: ((on: boolean) => void) | null = null;
   private loadWaiter: { resolve: () => void; reject: (e: Error) => void } | null = null;
+  private piperWaiter: { resolve: () => void; reject: (e: Error) => void } | null = null;
+  /** Called when a voice worker fails on a sentence. Keyed by the sentence id. */
+  private failWaiters = new Map<number, () => void>();
   private lastChunkEnd = new Map<number, number>();
-  private currentText = '';
   private speaking = false;
 
   get busy() {
@@ -169,24 +177,59 @@ export class Speaker {
   }
 
   private kokoroLoading: Promise<void> | null = null;
+  private kokoroByVoice = new Map<string, Promise<void>>();
 
-  loadKokoro(preferGpu: boolean): Promise<void> {
-    if (this.kokoroReady) return Promise.resolve();
-    if (this.kokoroLoading) return this.kokoroLoading;
-    this.kokoroLoading = this.startKokoro(preferGpu);
-    this.kokoroLoading.catch(() => (this.kokoroLoading = null));
-    return this.kokoroLoading;
+  /** Load Kokoro and one voice file. Loads run one after the other, because the worker has one load slot. */
+  loadKokoro(preferGpu: boolean, voice: string = KOKORO_DEFAULT_VOICE): Promise<void> {
+    this.preferGpu = preferGpu;
+    if (this.kokoroVoices.has(voice)) return Promise.resolve();
+    const have = this.kokoroByVoice.get(voice);
+    if (have) return have;
+    const prev = this.kokoroLoading?.catch(() => undefined) ?? Promise.resolve();
+    const p = prev.then(() => (this.kokoroVoices.has(voice) ? undefined : this.startKokoro(preferGpu, voice)));
+    this.kokoroByVoice.set(voice, p);
+    this.kokoroLoading = p;
+    p.catch(() => {
+      this.kokoroByVoice.delete(voice);
+      if (this.kokoroLoading === p) this.kokoroLoading = null;
+    });
+    return p;
   }
 
-  private startKokoro(preferGpu: boolean): Promise<void> {
+  private startKokoro(preferGpu: boolean, voice: string): Promise<void> {
     if (!this.worker) {
       this.worker = new Worker(new URL('./tts.worker.ts', import.meta.url), { type: 'module' });
-      this.worker.onmessage = (e: MessageEvent<TtsResponse>) => this.onMessage(e.data);
+      this.worker.onmessage = (e: MessageEvent<TtsResponse>) => this.onMessage(e.data, 'kokoro');
     }
     return new Promise((resolve, reject) => {
-      this.loadWaiter = { resolve, reject };
-      this.worker!.postMessage({ type: 'load', preferGpu });
+      this.loadWaiter = {
+        resolve: () => {
+          this.kokoroVoices.add(voice);
+          resolve();
+        },
+        reject,
+      };
+      this.worker!.postMessage({ type: 'load', preferGpu, voice });
     });
+  }
+
+  private piperLoading: Promise<void> | null = null;
+
+  /** Load the Piper Indian English voice. It downloads the first time and loads from the saved copy later. */
+  loadPiper(): Promise<void> {
+    if (this.piperReady) return Promise.resolve();
+    if (this.piperLoading) return this.piperLoading;
+    if (!this.piper) {
+      this.piper = new Worker(new URL('./piper.worker.ts', import.meta.url), { type: 'module' });
+      this.piper.onmessage = (e: MessageEvent<TtsResponse>) => this.onMessage(e.data, 'piper');
+    }
+    const p = new Promise<void>((resolve, reject) => {
+      this.piperWaiter = { resolve, reject };
+      this.piper!.postMessage({ type: 'load', preferGpu: false });
+    });
+    this.piperLoading = p;
+    p.catch(() => (this.piperLoading = null));
+    return p;
   }
 
   /** Load the open-source voice for an Indian language. */
@@ -233,12 +276,18 @@ export class Speaker {
     });
   }
 
-  private onMessage(m: TtsResponse) {
+  private onMessage(m: TtsResponse, from: 'kokoro' | 'piper') {
     if (m.type === 'progress') this.onProgress?.(m);
     else if (m.type === 'ready') {
-      this.kokoroReady = true;
-      this.loadWaiter?.resolve();
-      this.loadWaiter = null;
+      if (from === 'piper') {
+        this.piperReady = true;
+        this.piperWaiter?.resolve();
+        this.piperWaiter = null;
+      } else {
+        this.kokoroReady = true;
+        this.loadWaiter?.resolve();
+        this.loadWaiter = null;
+      }
     } else if (m.type === 'chunk') {
       if (m.id !== this.currentId) return;
       this.schedule(m.id, m.audio, m.sampleRate);
@@ -249,11 +298,14 @@ export class Speaker {
       setTimeout(() => this.finish(m.id), wait);
     } else if (m.type === 'error') {
       if (m.id === undefined) {
-        this.loadWaiter?.reject(new Error(m.message));
-        this.loadWaiter = null;
+        const w = from === 'piper' ? this.piperWaiter : this.loadWaiter;
+        if (from === 'piper') this.piperWaiter = null;
+        else this.loadWaiter = null;
+        w?.reject(new Error(m.message));
       } else if (m.id === this.currentId) {
-        // Kokoro failed on this text. Say it with the system voice so the student still hears it.
-        this.systemSay(m.id, this.currentText, 'en');
+        console.warn(`${from} voice failed on a sentence`, m.message);
+        this.failWaiters.get(m.id)?.();
+        this.failWaiters.delete(m.id);
       }
     }
   }
@@ -291,12 +343,8 @@ export class Speaker {
     this.doneWaiters.delete(id);
   }
 
-  /** Stop all speech now. */
-  stop() {
-    this.token++;
-    const old = this.currentId;
-    this.currentId = 0;
-    this.worker?.postMessage({ type: 'cancel' });
+  /** Stop the sound that plays or waits to play. */
+  private cutAudio() {
     for (const s of this.sources) {
       try {
         s.stop();
@@ -306,6 +354,17 @@ export class Speaker {
     }
     this.sources = [];
     this.playHead = 0;
+  }
+
+  /** Stop all speech now. */
+  stop() {
+    this.token++;
+    const old = this.currentId;
+    this.currentId = 0;
+    this.worker?.postMessage({ type: 'cancel' });
+    this.piper?.postMessage({ type: 'cancel' });
+    this.failWaiters.clear();
+    this.cutAudio();
     if ('speechSynthesis' in window) window.speechSynthesis.cancel();
     this.doneWaiters.get(old)?.();
     this.doneWaiters.delete(old);
@@ -337,7 +396,7 @@ export class Speaker {
       const segs = lang === 'en' ? [{ text: clean, indic: false }] : splitScripts(clean);
       for (const seg of segs) {
         if (token !== this.token) return;
-        if (!seg.indic) await this.sayEnglish(seg.text);
+        if (!seg.indic) await this.sayEnglish(seg.text, token);
         else if (this.useMms(lang)) await this.sayMms(seg.text, lang, token);
         else await this.sayOnce((id) => this.systemSay(id, seg.text, lang));
       }
@@ -363,19 +422,57 @@ export class Speaker {
     return done;
   }
 
-  private async sayEnglish(text: string): Promise<void> {
-    // Wait for the Kokoro voice (female) instead of a system voice, so the voice never changes.
-    // It preloads when the page opens, so this wait is usually short.
-    if (this.engine === 'kokoro' && !this.kokoroReady && this.kokoroLoading) {
-      await Promise.race([this.kokoroLoading.catch(() => undefined), new Promise((r) => setTimeout(r, 30000))]);
-    }
-    return this.sayOnce((id) => {
-      this.currentText = text;
-      if (this.engine === 'kokoro' && this.kokoroReady && this.worker) {
-        this.audio();
-        this.worker.postMessage({ type: 'speak', id, text, voice: this.voice, speed: this.rate });
-      } else this.systemSay(id, text, 'en');
+  /** Wait for a voice that is still loading, but not for ever. */
+  private async waitFor(loading: Promise<void> | null, ms: number) {
+    if (loading) await Promise.race([loading.catch(() => undefined), new Promise((r) => setTimeout(r, ms))]);
+  }
+
+  /**
+   * Send one text to a voice worker. Resolves true when the speech ends or is stopped.
+   * Resolves false when the worker fails. Then the caller speaks with another voice.
+   */
+  private speakWorker(worker: Worker | null, voice: string, text: string): Promise<boolean> {
+    if (!worker) return Promise.resolve(false);
+    return new Promise((resolve) => {
+      const id = this.nextId++;
+      this.currentId = id;
+      this.doneWaiters.set(id, () => resolve(true));
+      this.failWaiters.set(id, () => {
+        this.doneWaiters.delete(id);
+        // Part of the text may already play. Cut it, so the next voice says the whole text once.
+        this.cutAudio();
+        this.lastChunkEnd.delete(id);
+        resolve(false);
+      });
+      this.audio();
+      worker.postMessage({ type: 'speak', id, text, voice, speed: this.rate });
     });
+  }
+
+  private async sayEnglish(text: string, token: number): Promise<void> {
+    // Wait for the chosen voice (female) instead of a system voice, so the voice never changes.
+    // It preloads when the page opens, so this wait is usually short.
+    if (this.engine === 'system') return this.sayOnce((id) => this.systemSay(id, text, 'en'));
+    if (this.engine === 'piper-in') {
+      await this.waitFor(this.piperLoading, 60000);
+      if (token !== this.token) return;
+      if (this.piperReady && (await this.speakWorker(this.piper, '', text))) return;
+    } else if (this.engine === 'kokoro-in') {
+      await this.waitFor(this.kokoroByVoice.get(KOKORO_INDIAN_VOICE) ?? null, 30000);
+      if (token !== this.token) return;
+      if (this.kokoroVoices.has(KOKORO_INDIAN_VOICE) && (await this.speakWorker(this.worker, KOKORO_INDIAN_VOICE, text))) return;
+    }
+    if (token !== this.token) return;
+    // Plain Kokoro, or the Indian voice failed. Kokoro af_heart is the fallback. Load it if needed.
+    const voice = this.engine === 'kokoro' ? this.voice : KOKORO_DEFAULT_VOICE;
+    if (this.engine !== 'kokoro') this.loadKokoro(this.preferGpu, voice).catch(() => undefined);
+    await this.waitFor(this.kokoroLoading, 30000);
+    if (token !== this.token) return;
+    if (this.kokoroReady && (await this.speakWorker(this.worker, voice, text))) return;
+    if (token !== this.token) return;
+    // Last choice: the system voice. A device with no system voice would give silence, so skip it then.
+    if ('speechSynthesis' in window && window.speechSynthesis.getVoices().length) await this.sayOnce((id) => this.systemSay(id, text, 'en'));
+    else console.warn('No voice could speak this text');
   }
 
   private async sayMms(text: string, lang: Lang, token: number): Promise<void> {

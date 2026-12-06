@@ -67,7 +67,7 @@ export type SttResponse =
   | { type: 'error'; id?: number; message: string };
 
 export type TtsRequest =
-  | { type: 'load'; preferGpu: boolean }
+  | { type: 'load'; preferGpu: boolean; voice?: string }
   | { type: 'speak'; id: number; text: string; voice: string; speed: number };
 
 export type TtsResponse =
