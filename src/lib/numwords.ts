@@ -148,8 +148,10 @@ function digitByDigit(s: string, lang: Indic): string {
  */
 export function spellNumbers(text: string, lang: Lang): string {
   if (lang === 'en') return text;
+  // Kannada case endings written apart from the number: "150 ರಿಂದ" is read "ನೂರ ಐವತ್ತರಿಂದ".
+  if (lang === 'kn') text = text.replace(/(\d) (ರ(?:ಿಂದ|ವರೆಗೆ|ಷ್ಟು|ಲ್ಲಿ))/g, '$1$2');
   // A number with a case or ordinal ending joined to it: "10ನೇ", "10வது", "10ஆம்", "10వ", "10वीं".
-  return text.replace(/(\d{1,3}(?:,\d{2,3})+(?!\d)|\d+(?:\.\d+)?%?)([ऀ-෿]*)/g, (_m, num: string, suffix: string) => {
+  return text.replace(/(\d{1,3}(?:,\d{2,3})+(?!\d)|\d+(?:\.\d+)?%?)([ऀ-෿]*)/g, (_m, num: string, suffix: string, at: number, all: string) => {
     const pct = num.endsWith('%');
     const body = (pct ? num.slice(0, -1) : num).replace(/,/g, '');
     const [whole, frac] = body.split('.');
@@ -158,6 +160,8 @@ export function spellNumbers(text: string, lang: Lang): string {
     if (pct) w += ` ${PERCENT[lang]}`;
     if (suffix && !frac && !pct) w = joinSuffix(w, suffix, lang);
     else if (suffix) w += ` ${suffix}`;
+    // Telugu before a noun: "200 పదాలు" is "రెండు వందల పదాలు", not "రెండు వందలు పదాలు".
+    else if (lang === 'te' && /^ ?[ఀ-౿]/.test(all.slice(at + num.length))) w = w.replace(/(వంద|వే|లక్ష|కోట్)లు$/, '$1ల');
     // Keep words apart from letters next to them: "2x" → "दो x".
     return ` ${w} `;
   }).replace(/ {2,}/g, ' ').replace(/^ | $/g, '').replace(/ ([.,!?;:।])/g, '$1');

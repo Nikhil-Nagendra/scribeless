@@ -41,5 +41,14 @@ describe('spellNumbers', () => {
     expect(spellNumbers('10ஆம் வகுப்பு', 'ta')).toBe('பத்தாம் வகுப்பு');
     expect(spellNumbers('कक्षा 10वीं', 'hi')).toBe('कक्षा दसवीं');
   });
+  it('keeps a Kannada case ending on the number', () => {
+    expect(spellNumbers('150 ರಿಂದ 200 ಪದಗಳಲ್ಲಿ', 'kn')).toBe('ನೂರ ಐವತ್ತರಿಂದ ಇನ್ನೂರು ಪದಗಳಲ್ಲಿ');
+    expect(spellNumbers('150ರಿಂದ', 'kn')).toBe('ನೂರ ಐವತ್ತರಿಂದ');
+  });
+  it('uses the Telugu form before a noun', () => {
+    expect(spellNumbers('150 నుండి 200 పదాలలో', 'te')).toBe('నూట యాభై నుండి రెండు వందల పదాలలో');
+    expect(spellNumbers('2000 రూపాయలు', 'te')).toBe('రెండు వేల రూపాయలు');
+    expect(spellNumbers('మొత్తం 200.', 'te')).toBe('మొత్తం రెండు వందలు.');
+  });
   it('leaves English alone', () => expect(spellNumbers('Question 2 of 7.', 'en')).toBe('Question 2 of 7.'));
 });

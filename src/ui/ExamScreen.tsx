@@ -85,7 +85,7 @@ export function ExamScreen({ session, update, onFinish }: Props) {
     const q = cur();
     const kind = questionKind(q);
     let out = `${T('questionIntro', { n: s.current + 1, total: s.exam.questions.length })} `;
-    if (q.marks !== undefined) out += q.marks === 1 && L() === 'en' ? '1 mark. ' : `${T('marks', { marks: q.marks })} `;
+    if (q.marks !== undefined) out += `${q.marks === 1 ? T('oneMark') : T('marks', { marks: q.marks })} `;
     out += speakQuestion(q.text, q.spoken);
     if (kind === 'mcq' && q.options) {
       out += ` ${T('optionsAre')} ` + q.options.map((o, i) => `${optionLetter(i)}. ${q.spokenOptions?.[i] ?? speakQuestion(o)}.`).join(' ');
