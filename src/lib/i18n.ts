@@ -45,6 +45,10 @@ const EN = {
   noNumber: 'I did not hear the characters. Please say your roll number again, one character at a time.',
   sayYesOrNo: 'Please say yes or no.',
   thanks: 'Thank you, {name}.',
+  greetStudent: 'Hello {name}. Your roll number is {code}. {time}',
+  goodMorning: 'Good morning.',
+  goodAfternoon: 'Good afternoon.',
+  goodEvening: 'Good evening.',
   guideOffer: 'Do you want a short guide on how to use the app? Say yes or no.',
   guideHow:
     'Here is how it works. I read each question to you. Then you speak your answer. When you stop speaking, I write your words. Then I read them back to you. I do not change your words.',
@@ -135,6 +139,10 @@ const HI: Record<MsgKey, string> = {
   noNumber: 'मुझे अंक या अक्षर सुनाई नहीं दिए। कृपया अपना रोल नंबर फिर से बोलिए। एक बार में एक अंक या अक्षर बोलिए।',
   sayYesOrNo: 'कृपया हाँ या नहीं बोलिए।',
   thanks: 'धन्यवाद, {name}।',
+  greetStudent: 'नमस्ते {name}। आपका रोल नंबर है {code}। {time}',
+  goodMorning: 'सुप्रभात।',
+  goodAfternoon: 'शुभ दोपहर।',
+  goodEvening: 'शुभ संध्या।',
   guideOffer: 'क्या आप ऐप चलाने का छोटा सा तरीका सुनना चाहते हैं? हाँ या नहीं बोलिए।',
   guideHow:
     'यह ऐसे काम करता है। हर प्रश्न आपको पढ़कर सुनाया जाएगा। फिर आप अपना उत्तर बोलिए। जब आप बोलना बंद करेंगे, आपके शब्द लिख दिए जाएँगे। फिर वे आपको पढ़कर सुनाए जाएँगे। आपके शब्द बदले नहीं जाते।',
@@ -223,6 +231,10 @@ const KN: Record<MsgKey, string> = {
   noNumber: 'ನನಗೆ ಅಂಕಿ ಅಥವಾ ಅಕ್ಷರ ಕೇಳಿಸಲಿಲ್ಲ. ದಯವಿಟ್ಟು ನಿಮ್ಮ ರೋಲ್ ನಂಬರ್ ಮತ್ತೆ ಹೇಳಿ. ಒಂದು ಸಲಕ್ಕೆ ಒಂದು ಅಂಕಿ ಅಥವಾ ಅಕ್ಷರ ಹೇಳಿ.',
   sayYesOrNo: 'ದಯವಿಟ್ಟು ಹೌದು ಅಥವಾ ಇಲ್ಲ ಎಂದು ಹೇಳಿ.',
   thanks: 'ಧನ್ಯವಾದ, {name}.',
+  greetStudent: 'ನಮಸ್ಕಾರ {name}. ನಿಮ್ಮ ರೋಲ್ ನಂಬರ್ {code}. {time}',
+  goodMorning: 'ಶುಭೋದಯ.',
+  goodAfternoon: 'ಶುಭ ಮಧ್ಯಾಹ್ನ.',
+  goodEvening: 'ಶುಭ ಸಂಜೆ.',
   guideOffer: 'ಆ್ಯಪ್ ಹೇಗೆ ಬಳಸುವುದು ಎಂದು ಒಂದು ಚಿಕ್ಕ ಮಾರ್ಗದರ್ಶನ ಬೇಕೇ? ಹೌದು ಅಥವಾ ಇಲ್ಲ ಎಂದು ಹೇಳಿ.',
   guideHow:
     'ಇದು ಹೀಗೆ ಕೆಲಸ ಮಾಡುತ್ತದೆ. ನಾನು ಪ್ರತಿ ಪ್ರಶ್ನೆಯನ್ನು ಓದುತ್ತೇನೆ. ನಂತರ ನೀವು ನಿಮ್ಮ ಉತ್ತರ ಹೇಳಿ. ನೀವು ಮಾತು ನಿಲ್ಲಿಸಿದಾಗ, ನಾನು ನಿಮ್ಮ ಮಾತುಗಳನ್ನು ಬರೆಯುತ್ತೇನೆ. ನಂತರ ಅವುಗಳನ್ನು ಓದಿ ಹೇಳುತ್ತೇನೆ. ನಾನು ನಿಮ್ಮ ಮಾತುಗಳನ್ನು ಬದಲಾಯಿಸುವುದಿಲ್ಲ.',
@@ -311,6 +323,10 @@ const TA: Record<MsgKey, string> = {
   noNumber: 'எனக்கு எண் அல்லது எழுத்து கேட்கவில்லை. தயவுசெய்து உங்கள் ரோல் நம்பரை மீண்டும் சொல்லுங்கள். ஒரு நேரத்தில் ஒரு எண் அல்லது எழுத்து சொல்லுங்கள்.',
   sayYesOrNo: 'தயவுசெய்து ஆமாம் அல்லது இல்லை என்று சொல்லுங்கள்.',
   thanks: 'நன்றி, {name}.',
+  greetStudent: '{name}, உங்கள் பதிவு எண் {code}. {time}',
+  goodMorning: 'காலை வணக்கம்.',
+  goodAfternoon: 'மதிய வணக்கம்.',
+  goodEvening: 'மாலை வணக்கம்.',
   guideOffer: 'ஆப்பை எப்படிப் பயன்படுத்துவது என்று ஒரு சிறிய வழிகாட்டல் வேண்டுமா? ஆமாம் அல்லது இல்லை என்று சொல்லுங்கள்.',
   guideHow:
     'இது இப்படி வேலை செய்யும். நான் ஒவ்வொரு கேள்வியையும் படிப்பேன். பிறகு நீங்கள் உங்கள் பதிலைச் சொல்லுங்கள். நீங்கள் பேசி முடித்ததும், உங்கள் வார்த்தைகளை நான் எழுதுவேன். பிறகு அவற்றை உங்களுக்குப் படித்துக் காட்டுவேன். உங்கள் வார்த்தைகளை நான் மாற்ற மாட்டேன்.',
@@ -399,6 +415,10 @@ const TE: Record<MsgKey, string> = {
   noNumber: 'నాకు అంకె లేదా అక్షరం వినిపించలేదు. దయచేసి మీ రోల్ నంబర్ మళ్ళీ చెప్పండి. ఒకసారికి ఒక అంకె లేదా అక్షరం చెప్పండి.',
   sayYesOrNo: 'దయచేసి అవును లేదా కాదు అని చెప్పండి.',
   thanks: 'ధన్యవాదాలు, {name}.',
+  greetStudent: 'నమస్కారం {name}. మీ రోల్ నంబర్ {code}. {time}',
+  goodMorning: 'శుభోదయం.',
+  goodAfternoon: 'శుభ మధ్యాహ్నం.',
+  goodEvening: 'శుభ సాయంత్రం.',
   guideOffer: 'యాప్ ఎలా వాడాలో చిన్న గైడ్ కావాలా? అవును లేదా కాదు అని చెప్పండి.',
   guideHow:
     'ఇది ఇలా పనిచేస్తుంది. నేను ప్రతి ప్రశ్నను చదివి వినిపిస్తాను. తర్వాత మీరు మీ జవాబు చెప్పండి. మీరు మాట్లాడటం ఆపినప్పుడు, నేను మీ మాటలు రాస్తాను. తర్వాత వాటిని మీకు చదివి వినిపిస్తాను. నేను మీ మాటలు మార్చను.',
@@ -474,6 +494,9 @@ const TE: Record<MsgKey, string> = {
 
 /** All message tables. Exported for tests. */
 export const MESSAGES: Record<Lang, Partial<Record<MsgKey, string>>> = { en: EN, hi: HI, kn: KN, ta: TA, te: TE };
+
+/** Good morning before noon, good afternoon until 4 pm, then good evening. */
+export const timeOfDay = (d: Date): MsgKey => (d.getHours() < 12 ? 'goodMorning' : d.getHours() < 16 ? 'goodAfternoon' : 'goodEvening');
 
 /** The message in that language, with {var} parts filled in. Falls back to English. */
 export function t(lang: Lang, key: MsgKey, vars?: Record<string, string | number>): string {

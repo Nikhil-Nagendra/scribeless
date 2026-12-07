@@ -1,13 +1,13 @@
 // Spoken sign-in. The app asks; the student answers by voice. No keys needed.
-// Language -> name -> roll number -> optional guide with practice -> "say start".
+// The helper typed the name and roll number and chose the language. The app greets the student with them,
+// then offers the guide with practice, then reads the exam details and waits for "start".
 import { useEffect, useRef, useState } from 'react';
-import { t, langInfo, matchLanguage, type Lang, type MsgKey } from '../lib/i18n';
+import { t, langInfo, timeOfDay, type Lang, type MsgKey } from '../lib/i18n';
 import { COMMAND_SAY, COMMANDS, matchCommand } from '../lib/commands';
-import { spellCandidate, spellName } from '../lib/fields';
-import { isAffirmative, readReply } from '../lib/confirm';
+import { readReply } from '../lib/confirm';
 import { formatTranscript } from '../lib/math';
 import { turns, type HearOptions } from '../voice/converse';
-import { live, recorder, speaker, sttModelFor, type Settings } from '../voice/instance';
+import { recorder, speaker, sttModelFor, live, type Settings } from '../voice/instance';
 import { modelsFor } from '../voice/types';
 import { LoadCard } from './LoadCard';
 import { loadVoices } from '../voice/loader';
@@ -24,22 +24,16 @@ interface Props {
   onDone: (student: { name: string; candidate: string }) => void;
 }
 
-// Whisper writes letters when the prompt shows letters.
-const NAME_PROMPT = 'S A G A R. P R I Y A space L A K S H M I. V E N K A T E S H.';
-const LANG_PROMPT = 'English. Hindi. Kannada. Tamil. Telugu. हिंदी. ಕನ್ನಡ. தமிழ். తెలుగు.';
-
 // Split by visible character, so a name typed in an Indian script keeps its vowel signs.
 const chars = (s: string) => Array.from(new Intl.Segmenter().segment(s), (x) => x.segment);
 const commas = (s: string) => chars(s).join(', ');
-/** "RAVI KUMAR" -> "R, A, V, I. K, U, M, A, R" */
-const nameLetters = (name: string) => name.toUpperCase().split(' ').map(commas).join('. ');
 
 export function Talk({ exam, settings, onSettings, student, onDone }: Props) {
   const [lines, setLines] = useState<Line[]>([]);
   const [state, setState] = useState<TurnState>('idle');
   const [level, setLevel] = useState(0);
   const [loading, setLoading] = useState<number | null>(null);
-  const [who, setWho] = useState(student);
+  const who = student;
   const props = useRef({ settings, onSettings, onDone });
   props.current = { settings, onSettings, onDone };
 
@@ -66,52 +60,6 @@ export function Talk({ exam, settings, onSettings, student, onDone }: Props) {
       return alive ? hear(o) : null;
     };
 
-    async function switchLang(lang: Lang) {
-      const s = { ...live.settings, lang };
-      live.settings = s;
-      speaker.lang = lang;
-      props.current.onSettings(s);
-      await sayK('loading');
-      setLoading(0);
-      try {
-        await loadVoices(s, (p) => setLoading(p.total ? Math.round((p.loaded / p.total) * 100) : 0));
-      } finally {
-        setLoading(null);
-      }
-      await sayK('ready');
-    }
-
-    /** Ask, parse the spelled value, read it back once, and wait for yes. "No" asks again. */
-    async function askValue(o: {
-      first: string;
-      ask: MsgKey;
-      again: MsgKey;
-      confirm: MsgKey;
-      parse: (raw: string) => string | null;
-      say: (v: string) => Record<string, string>;
-      hear: HearOptions;
-    }): Promise<string> {
-      let value = o.first;
-      let asked = false;
-      for (let tries = 0; tries < 8 && alive; tries++) {
-        if (!value) {
-          const h = await askK(asked ? o.again : o.ask, undefined, o.hear);
-          asked = true;
-          if (!h?.text) continue;
-          value = o.parse(h.text) ?? '';
-          if (!value) continue; // The next loop says the "again" prompt.
-        }
-        const c = await askK(o.confirm, o.say(value), { ...o.hear, silenceMs: 1200 });
-        if (!c?.text) continue;
-        const r = readReply(c.text, o.parse);
-        if (r.kind === 'yes') return value;
-        if (r.kind === 'no') value = '';
-        else if (r.kind === 'value') value = r.value;
-        else await sayK('sayYesOrNo');
-      }
-      return value;
-    }
-
     async function run() {
       speaker.lang = L();
       // Load speech-to-text while the welcome plays. Usually it is ready before the welcome ends.
@@ -121,6 +69,9 @@ export function Talk({ exam, settings, onSettings, student, onDone }: Props) {
         done = true;
         setLoading(null);
       });
+      // Name and roll number were typed by the helper. Read them out; do not ask.
+      const { name, candidate } = student;
+      await sayK('greetStudent', { name, code: commas(candidate), time: t(L(), timeOfDay(new Date())) });
       await sayK('welcome');
       if (!done) {
         await sayK('loading');
@@ -128,46 +79,7 @@ export function Talk({ exam, settings, onSettings, student, onDone }: Props) {
         if (!alive) return;
         await sayK('ready');
       } else await ready;
-
-      if (props.current.settings.askLanguage) {
-        for (let i = 0; i < 3 && alive; i++) {
-          const h = await askK('askLanguage', undefined, { prompt: LANG_PROMPT, silenceMs: 1200, keyterms: ['English', 'Hindi', 'Kannada', 'Tamil', 'Telugu'] });
-          if (!h?.text) continue;
-          const lang = matchLanguage(h.text) ?? (isAffirmative(h.text) ? L() : null);
-          if (!lang) {
-            await sayK('notUnderstood');
-            continue;
-          }
-          if (lang !== L()) await switchLang(lang);
-          await sayK('languageSet', { lang: langInfo(lang).native });
-          break;
-        }
-      }
       if (!alive) return;
-
-      const name = await askValue({
-        first: student.name,
-        ask: 'askName',
-        again: 'askNameAgain',
-        confirm: 'confirmName',
-        parse: spellName,
-        say: (v) => ({ name: v, letters: nameLetters(v) }),
-        hear: { prompt: NAME_PROMPT, silenceMs: 1400, keyterms: student.name ? [student.name] : [] },
-      });
-      setWho((w) => ({ ...w, name }));
-      if (!alive) return;
-      const candidate = await askValue({
-        first: student.candidate,
-        ask: 'askCandidate',
-        again: 'noNumber',
-        confirm: 'confirmCandidate',
-        parse: spellCandidate,
-        say: (v) => ({ code: commas(v) }),
-        hear: { prompt: '1 2 3 4 5 6. A B 1 2 3.', silenceMs: 1600 },
-      });
-      setWho({ name, candidate });
-      if (!alive) return;
-      await sayK('thanks', { name: name || '' });
 
       // Optional guide, with practice.
       const g = await askK('guideOffer', undefined, { silenceMs: 1200 });
@@ -229,7 +141,7 @@ export function Talk({ exam, settings, onSettings, student, onDone }: Props) {
 
   return (
     <main className="talk" aria-labelledby="talk-h">
-      <h1 id="talk-h">Sign in by voice</h1>
+      <h1 id="talk-h">Getting ready</h1>
       <p className="hint chips">
         <span className="chip">{langInfo(settings.lang).native}</span>
         <span className="chip">{exam.title}</span>

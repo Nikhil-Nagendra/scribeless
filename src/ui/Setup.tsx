@@ -1,6 +1,6 @@
 // Helper page. A teacher or invigilator picks the paper and the language, then presses Start once.
 // After that the student needs no keys: the app talks them through everything.
-import { useEffect, useId, useState, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { SAMPLE_EXAMS } from '../exam/sample';
 import { parseExam, type Exam } from '../exam/types';
 import { LANGS, langInfo, type Lang } from '../lib/i18n';
@@ -68,6 +68,9 @@ export function Setup({ settings, onSettings, onStart, announce, hasSaved }: Pro
   // On wide screens the voice settings show next to the main steps, so open them at the start.
   const [advOpen, setAdvOpen] = useState(() => typeof matchMedia === 'function' && matchMedia('(min-width: 1100px)').matches);
   const [candidate, setCandidate] = useState('');
+  const [missing, setMissing] = useState(false);
+  const nameRef = useRef<HTMLInputElement>(null);
+  const rollRef = useRef<HTMLInputElement>(null);
   const [exam, setExam] = useState<Exam>(SAMPLE_EXAMS.find((e) => e.id === 'quick-demo') ?? SAMPLE_EXAMS[0]);
   const [examError, setExamError] = useState('');
   const [prog, setProg] = useState<Progress | null>(null);
@@ -90,11 +93,18 @@ export function Setup({ settings, onSettings, onStart, announce, hasSaved }: Pro
 
   const pickExam = (e: Exam) => {
     setExam(e);
-    // The paper's language is the best first guess. The student can change it by voice.
+    // The paper's language is the first guess. The helper can change it below.
     if (e.lang && e.lang !== settings.lang) set('lang', e.lang);
   };
 
   async function start() {
+    // Name and roll number are needed before the exam. The app reads them out to the student; it does not ask.
+    if (!name.trim() || !candidate.trim()) {
+      setMissing(true);
+      (name.trim() ? rollRef : nameRef).current?.focus();
+      void announce(`Type the candidate's ${name.trim() ? 'roll number' : 'name'} first.`, true);
+      return;
+    }
     setState('loading');
     setError('');
     live.settings = settings;
@@ -245,25 +255,42 @@ export function Setup({ settings, onSettings, onStart, announce, hasSaved }: Pro
         <p className="hint" id="lang-h">
           The app reads the questions and writes the answers in this language.
         </p>
-        <div className="toggles">
-          <Toggle label="Ask the student to choose by voice" checked={settings.askLanguage} onChange={(v) => set('askLanguage', v)} />
-        </div>
       </section>
 
       <section aria-labelledby="who" className="card">
         <h2 id="who">
           <span className="num" aria-hidden="true">3</span>
-          <span className="sr-only">3. </span>Candidate <span className="opt">(optional)</span>
+          <span className="sr-only">3. </span>Candidate <span className="opt">(required)</span>
         </h2>
-        <p className="hint">If you type these, the app only asks the student to confirm them. If empty, the app asks by voice.</p>
+        <p className="hint" id="who-h">Needed before the exam starts. The app reads them out to the student at the start.</p>
         <div className="row">
           <label className="field">
             <span className="flabel">Name</span>
-            <input value={name} maxLength={80} onChange={(e) => setName(e.target.value)} autoComplete="off" />
+            <input
+              ref={nameRef}
+              value={name}
+              maxLength={80}
+              required
+              aria-describedby="who-h"
+              aria-invalid={missing && !name.trim()}
+              onChange={(e) => setName(e.target.value)}
+              autoComplete="off"
+            />
+            {missing && !name.trim() && <span className="error">Type the candidate's name.</span>}
           </label>
           <label className="field">
             <span className="flabel">Roll number</span>
-            <input value={candidate} maxLength={40} onChange={(e) => setCandidate(e.target.value)} autoComplete="off" />
+            <input
+              ref={rollRef}
+              value={candidate}
+              maxLength={40}
+              required
+              aria-describedby="who-h"
+              aria-invalid={missing && !candidate.trim()}
+              onChange={(e) => setCandidate(e.target.value)}
+              autoComplete="off"
+            />
+            {missing && !candidate.trim() && <span className="error">Type the roll number.</span>}
           </label>
         </div>
       </section>

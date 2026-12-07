@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { LANGS, MESSAGES, langInfo, matchLanguage, scriptOf, t, type Lang, type MsgKey } from './i18n';
+import { LANGS, MESSAGES, langInfo, matchLanguage, scriptOf, t, timeOfDay, type Lang, type MsgKey } from './i18n';
 
 const LANG_CODES: Lang[] = ['en', 'hi', 'kn', 'ta', 'te'];
 
@@ -66,5 +66,17 @@ describe('scriptOf', () => {
     expect(scriptOf('नेक्स्ट क्वेश्चन ok')).toBe('devanagari');
     expect(scriptOf('123 ...')).toBe('other');
     expect(scriptOf('Привет')).toBe('other');
+  });
+});
+
+describe('greeting', () => {
+  it('picks the time of day', () => {
+    expect(timeOfDay(new Date(2026, 11, 13, 7, 30))).toBe('goodMorning');
+    expect(timeOfDay(new Date(2026, 11, 13, 12, 0))).toBe('goodAfternoon');
+    expect(timeOfDay(new Date(2026, 11, 13, 16, 0))).toBe('goodEvening');
+  });
+  it('has the greeting in every language', () => {
+    for (const l of ['en', 'hi', 'kn', 'ta', 'te'] as const)
+      for (const k of ['greetStudent', 'goodMorning', 'goodAfternoon', 'goodEvening'] as const) expect(MESSAGES[l][k]).toBeTruthy();
   });
 });

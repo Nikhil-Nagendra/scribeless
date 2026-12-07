@@ -41,7 +41,6 @@ export interface Settings {
   /** Silence (ms) that ends an answer. Longer gives more time to think. */
   pauseMs: number;
   readBackEach: boolean;
-  askLanguage: boolean;
   /** Stop the voice when the student talks over it. */
   bargeIn: boolean;
   largeText: boolean;
@@ -78,7 +77,6 @@ export function defaultSettings(): Settings {
     rate: 1,
     pauseMs: 2000,
     readBackEach: true,
-    askLanguage: true,
     bargeIn: true,
     largeText: false,
     micId: '',
