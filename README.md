@@ -7,7 +7,7 @@ Scribeless is a web app. A blind or low-vision student — or any student who ca
 - Spoken maths becomes LaTeX by **fixed rules**. The same words always give the same LaTeX.
 - The app **never rewrites, corrects or improves** the student's words. It is a scribe, not an assistant.
 
-**Live demo:** https://nikhil-nagendra.github.io/scribeless/
+**Live demo:** https://scribeless.me/
 
 **Demo video:** https://youtu.be/19tILpP2bqY
 
