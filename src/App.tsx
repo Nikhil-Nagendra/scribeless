@@ -9,6 +9,7 @@ import { loadVoices } from './voice/loader';
 import { live as voiceLive, loadSettings, saveSettings, speaker, getStt, sttModelFor, type Settings } from './voice/instance';
 import { clearAudio, loadSession, newSession, saveSession, type Session } from './store/session';
 import type { Exam } from './exam/types';
+import { UPDATE_EVENT } from './pwa/offline';
 
 export default function App() {
   const [settings, setSettings] = useState<Settings>(loadSettings);
@@ -17,9 +18,15 @@ export default function App() {
   const [pending, setPending] = useState<{ exam: Exam; student: Session['student'] } | null>(null);
   const [live, setLive] = useState('');
   const [showRules, setShowRules] = useState(false);
+  const [updated, setUpdated] = useState(false);
   voiceLive.settings = settings;
 
   useEffect(() => saveSettings(settings), [settings]);
+  useEffect(() => {
+    const on = () => setUpdated(true);
+    window.addEventListener(UPDATE_EVENT, on);
+    return () => window.removeEventListener(UPDATE_EVENT, on);
+  }, []);
   useEffect(() => saveSession(session), [session]);
   useEffect(() => {
     document.documentElement.classList.toggle('large', settings.largeText);
@@ -86,6 +93,12 @@ export default function App() {
         {settings.sttEngine === 'local' && (phase === 'setup' || phase === 'talk') && <OfflineStatus lang={settings.lang} model={sttModelFor(settings, settings.lang)} />}
         {phase === 'setup' && (
           <>
+            {updated && (
+              <div className="resume" role="alert">
+                <p>A new version of Scribeless is ready. Reload to use it. Anything typed on this page will need typing again.</p>
+                <button onClick={() => window.location.reload()}>Reload now</button>
+              </div>
+            )}
             {session && (
               <div className="resume" role="region" aria-label="Saved session">
                 <p>
