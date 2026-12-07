@@ -4,6 +4,8 @@ import type { Lang } from '../lib/i18n';
 import { sarvamSpeak } from './sarvam';
 import { KOKORO_DEFAULT_VOICE, KOKORO_INDIAN_VOICE, type TtsEngine } from './engines';
 import { piperVoiceForLang, type PiperVoiceId } from './piper-voices';
+import { spellNumbers } from '../lib/numwords';
+
 
 export type Progress = { loaded: number; total: number };
 
@@ -407,7 +409,8 @@ export class Speaker {
   /** Speak text. It stops any speech that is playing. Resolves when speech ends or stops. */
   async say(text: string): Promise<void> {
     this.stop();
-    const clean = text.trim();
+    // In an Indian language, numbers are spoken in that language too, not by the English voice.
+    const clean = spellNumbers(text.trim(), this.lang);
     if (!clean) return;
     const token = this.token;
     this.speaking = true;
