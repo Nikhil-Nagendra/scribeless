@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { normalizeEngine, TTS_ENGINES } from './engines';
-import { audioLooksValid, phonemesToIds, splitText } from './tts-text';
+import { audioLooksValid, PAUSE, phonemesToIds, splitText, splitTimed } from './tts-text';
 import { migrateSettings } from './instance';
 
 describe('English voice choice', () => {
@@ -67,5 +67,34 @@ describe('sound check', () => {
     expect(audioLooksValid(new Float32Array(100))).toBe(false);
     expect(audioLooksValid(Float32Array.from([0.2, NaN]))).toBe(false);
     expect(audioLooksValid(Float32Array.from([Infinity]))).toBe(false);
+  });
+});
+
+describe('pauses between parts', () => {
+  it('pauses after a sentence and longer at a new point', () => {
+    expect(splitTimed('Question 1 of 5. 2 marks.\nName the capital of India.\nSpeak your answer.')).toEqual([
+      { text: 'Question 1 of 5.', pause: PAUSE.sentence },
+      { text: '2 marks.', pause: PAUSE.point },
+      { text: 'Name the capital of India.', pause: PAUSE.point },
+      { text: 'Speak your answer.', pause: PAUSE.sentence },
+    ]);
+  });
+  it('keeps option letters and colons short', () => {
+    expect(splitTimed('The options are: A. Delhi. B. Mumbai.').map((p) => p.pause)).toEqual([
+      PAUSE.clause,
+      PAUSE.letter,
+      PAUSE.sentence,
+      PAUSE.letter,
+      PAUSE.sentence,
+    ]);
+  });
+  it('pauses after the Hindi full stop', () => {
+    expect(splitTimed('मेरा नाम सागर है। आप कैसे हैं।')[0].pause).toBe(PAUSE.sentence);
+  });
+  it('gives a new point its pause even without a full stop', () => {
+    expect(splitTimed('first take\nsecond take')).toEqual([
+      { text: 'first take', pause: PAUSE.point },
+      { text: 'second take', pause: PAUSE.word },
+    ]);
   });
 });

@@ -84,14 +84,15 @@ export function ExamScreen({ session, update, onFinish }: Props) {
     const s = sref.current;
     const q = cur();
     const kind = questionKind(q);
+    // Each new line is a new point. The voice leaves a longer pause there than after a sentence.
     let out = `${T('questionIntro', { n: s.current + 1, total: s.exam.questions.length })} `;
-    if (q.marks !== undefined) out += `${q.marks === 1 ? T('oneMark') : T('marks', { marks: q.marks })} `;
-    out += speakQuestion(q.text, q.spoken);
+    if (q.marks !== undefined) out += `${q.marks === 1 ? T('oneMark') : T('marks', { marks: q.marks })}`;
+    out += `\n${speakQuestion(q.text, q.spoken)}`;
     if (kind === 'mcq' && q.options) {
-      out += ` ${T('optionsAre')} ` + q.options.map((o, i) => `${optionLetter(i)}. ${q.spokenOptions?.[i] ?? speakQuestion(o)}.`).join(' ');
-      out += ` ${T('mcqPrompt')}`;
-    } else if (kind === 'truefalse') out += ` ${T('tfPrompt')}`;
-    else out += ` ${T('speakAnswer')}`;
+      out += `\n${T('optionsAre')} ` + q.options.map((o, i) => `${optionLetter(i)}. ${q.spokenOptions?.[i] ?? speakQuestion(o)}.`).join(' ');
+      out += `\n${T('mcqPrompt')}`;
+    } else if (kind === 'truefalse') out += `\n${T('tfPrompt')}`;
+    else out += `\n${T('speakAnswer')}`;
     return out;
   };
   const readQuestion = () => say(questionText());
@@ -99,7 +100,7 @@ export function ExamScreen({ session, update, onFinish }: Props) {
   const readAnswer = async () => {
     const d = doneParts();
     if (!d.length) return say(T('noAnswerYet'));
-    await say(`${T('yourAnswer')} ${d.map((p) => speakPieces(p.pieces)).join(' ')}`);
+    await say(`${T('yourAnswer')}\n${d.map((p) => speakPieces(p.pieces)).join('\n')}`);
   };
 
   const go = async (to: number) => {

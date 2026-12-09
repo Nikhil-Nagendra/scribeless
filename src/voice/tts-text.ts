@@ -1,27 +1,58 @@
 // Pure text helpers for the voice workers. No browser code, so tests can import it.
 
+/** Silence after a part, in seconds at normal speed. A new line starts a new point and gets the longest pause. */
+export const PAUSE = { point: 0.7, sentence: 0.4, clause: 0.25, letter: 0.2, comma: 0.12, word: 0.04 } as const;
+
+export interface TimedPart {
+  text: string;
+  /** Seconds of silence to leave after this part. */
+  pause: number;
+}
+
+/** How long to pause after a part, from how it ends. */
+export function pauseAfter(part: string): number {
+  const t = part.replace(/["'”’)\]]+$/, '');
+  // An option letter ("A.") is not the end of a thought. Keep the pause short.
+  if (/[.!?।]$/.test(t)) return t.replace(/[^\p{L}\p{N}]/gu, '').length <= 2 ? PAUSE.letter : PAUSE.sentence;
+  if (/[;:]$/.test(t)) return PAUSE.clause;
+  if (/,$/.test(t)) return PAUSE.comma;
+  return PAUSE.word;
+}
+
 /**
- * Split text into short parts. Short parts start to play sooner.
+ * Split text into short parts, each with the pause to leave after it. Short parts start to play sooner.
  * Parts end at . ! ? ; : । or a new line. A part longer than 220 characters splits at commas and spaces.
  */
-export function splitText(text: string): string[] {
+export function splitTimed(text: string): TimedPart[] {
   const parts = text.match(/[^.!?;:।\n]+[.!?;:।]*|\n+/g) ?? [text];
-  const out: string[] = [];
+  const out: TimedPart[] = [];
   for (const p of parts) {
+    if (p.startsWith('\n')) {
+      const last = out[out.length - 1];
+      if (last) last.pause = Math.max(last.pause, PAUSE.point);
+      continue;
+    }
     const t = p.trim();
     if (!t) continue;
     if (t.length > 220) {
+      const pieces: string[] = [];
       let buf = '';
       for (const w of t.split(/(?<=,)\s+|\s+/)) {
         if ((buf + ' ' + w).length > 200) {
-          out.push(buf.trim());
+          pieces.push(buf.trim());
           buf = w;
         } else buf += ' ' + w;
       }
-      if (buf.trim()) out.push(buf.trim());
-    } else out.push(t);
+      if (buf.trim()) pieces.push(buf.trim());
+      for (const piece of pieces) out.push({ text: piece, pause: pauseAfter(piece) });
+    } else out.push({ text: t, pause: pauseAfter(t) });
   }
   return out;
+}
+
+/** The parts of splitTimed, without the pauses. */
+export function splitText(text: string): string[] {
+  return splitTimed(text).map((p) => p.text);
 }
 
 /**

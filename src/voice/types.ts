@@ -81,7 +81,7 @@ export type TtsRequest =
 export type TtsResponse =
   | { type: 'progress'; loaded: number; total: number }
   | { type: 'ready'; device: 'webgpu' | 'wasm' }
-  | { type: 'chunk'; id: number; audio: Float32Array; sampleRate: number }
+  | { type: 'chunk'; id: number; audio: Float32Array; sampleRate: number; /** Seconds of silence after this chunk, at normal speed. */ pause?: number }
   | { type: 'done'; id: number }
   | { type: 'error'; id?: number; message: string };
 

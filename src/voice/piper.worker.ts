@@ -5,7 +5,7 @@ import * as ort from 'onnxruntime-web';
 import createPiperPhonemize, { type PiperPhonemizeModule } from '@diffusionstudio/piper-wasm/build/piper_phonemize.js';
 import type { TtsRequest, TtsResponse } from './types';
 import { fetchCached } from './fetch-cached';
-import { audioLooksValid, phonemesToIds, splitText } from './tts-text';
+import { audioLooksValid, phonemesToIds, splitTimed } from './tts-text';
 import { asPiperVoiceId, PIPER_VOICES, piperConfigUrl, piperModelUrl, pickSpeakerId, speakerFeed, type PiperVoice } from './piper-voices';
 
 const BASE = import.meta.env.BASE_URL;
@@ -107,14 +107,14 @@ async function load(voice: PiperVoice) {
 
 async function speak(id: number, text: string, speed: number) {
   current = id;
-  for (const part of splitText(text)) {
+  for (const { text: part, pause } of splitTimed(text)) {
     if (current !== id) return;
     // Run one model call at a time. ONNX sessions do not allow parallel runs.
     const job = lock.then(() => synth(part, speed));
     lock = job.catch(() => undefined);
     const { pcm, sampleRate } = await job;
     if (current !== id) return;
-    post({ type: 'chunk', id, audio: pcm, sampleRate }, [pcm.buffer]);
+    post({ type: 'chunk', id, audio: pcm, sampleRate, pause }, [pcm.buffer]);
   }
   post({ type: 'done', id });
 }

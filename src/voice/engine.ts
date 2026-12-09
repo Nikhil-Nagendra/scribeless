@@ -5,6 +5,7 @@ import { sarvamSpeak } from './sarvam';
 import { KOKORO_DEFAULT_VOICE, KOKORO_INDIAN_VOICE, type TtsEngine } from './engines';
 import { piperVoiceForLang, type PiperVoiceId } from './piper-voices';
 import { spellNumbers } from '../lib/numwords';
+import { PAUSE, pauseAfter, splitTimed } from './tts-text';
 
 
 export type Progress = { loaded: number; total: number };
@@ -322,7 +323,7 @@ export class Speaker {
       }
     } else if (m.type === 'chunk') {
       if (m.id !== this.currentId) return;
-      this.schedule(m.id, m.audio, m.sampleRate);
+      this.schedule(m.id, m.audio, m.sampleRate, m.pause);
     } else if (m.type === 'done') {
       if (m.id !== this.currentId) return;
       const end = this.lastChunkEnd.get(m.id) ?? 0;
@@ -348,22 +349,27 @@ export class Speaker {
     return this.ctx;
   }
 
-  private schedule(id: number, pcm: Float32Array, rate: number) {
+  private schedule(id: number, pcm: Float32Array, rate: number, pause = 0) {
     const ctx = this.audio();
     const buf = ctx.createBuffer(1, pcm.length, rate);
     buf.copyToChannel(new Float32Array(pcm), 0);
-    this.scheduleBuffer(id, buf);
+    this.scheduleBuffer(id, buf, pause);
   }
 
-  private scheduleBuffer(id: number, buf: AudioBuffer) {
+  /**
+   * Play a buffer after the sound already queued. `pause` is the silence (seconds at normal speed)
+   * before the next part, so sentences and points do not run together. Speech ends when the sound
+   * ends, not after the pause.
+   */
+  private scheduleBuffer(id: number, buf: AudioBuffer, pause = 0) {
     const ctx = this.audio();
     const src = ctx.createBufferSource();
     src.buffer = buf;
     src.connect(ctx.destination);
     const at = Math.max(ctx.currentTime + 0.02, this.playHead);
     src.start(at);
-    this.playHead = at + buf.duration + 0.08;
-    this.lastChunkEnd.set(id, this.playHead);
+    this.lastChunkEnd.set(id, at + buf.duration);
+    this.playHead = at + buf.duration + Math.max(0.08, pause / Math.max(0.5, this.rate));
     this.sources.push(src);
     src.onended = () => {
       this.sources = this.sources.filter((s) => s !== src);
@@ -427,12 +433,15 @@ export class Speaker {
         }
       }
       const segs = lang === 'en' ? [{ text: clean, indic: false }] : splitScripts(clean);
-      for (const seg of segs) {
+      for (const [i, seg] of segs.entries()) {
         if (token !== this.token) return;
         if (!seg.indic) await this.sayEnglish(seg.text, token);
         else if (this.indicEngine === 'piper') await this.sayPiperIndic(seg.text, lang, token);
         else if (this.useMms(lang)) await this.sayMms(seg.text, lang, token);
         else await this.sayOnce((id) => this.systemSay(id, seg.text, lang));
+        // A sentence that ends where the script changes still gets its pause before the next voice starts.
+        const gap = i < segs.length - 1 ? pauseAfter(seg.text) : 0;
+        if (gap >= PAUSE.clause && token === this.token) await new Promise((r) => setTimeout(r, (gap * 1000) / Math.max(0.5, this.rate)));
       }
     } finally {
       if (token === this.token) {
@@ -538,17 +547,17 @@ export class Speaker {
 
   private async sayMms(text: string, lang: Lang, token: number): Promise<void> {
     // Speak sentence by sentence, so the first words play soon.
-    const parts = text.match(/[^.!?।\n]+[.!?।]*/g) ?? [text];
+    const parts = splitTimed(text);
     const id = this.nextId++;
     this.currentId = id;
     const jobs = parts.map((p) => {
       const jid = this.nextId++;
       return new Promise<{ audio: Float32Array; sampleRate: number }>((resolve, reject) => {
         this.mmsWaiters.set(jid, { resolve, reject });
-        this.mms!.postMessage({ type: 'speak', id: jid, lang, text: p.trim() });
+        this.mms!.postMessage({ type: 'speak', id: jid, lang, text: p.text });
       });
     });
-    for (const job of jobs) {
+    for (const [i, job] of jobs.entries()) {
       let a: { audio: Float32Array; sampleRate: number };
       try {
         a = await job;
@@ -556,7 +565,7 @@ export class Speaker {
         continue;
       }
       if (token !== this.token) return;
-      this.schedule(id, a.audio, a.sampleRate);
+      this.schedule(id, a.audio, a.sampleRate, parts[i].pause);
     }
     if (token !== this.token) return;
     const end = this.lastChunkEnd.get(id) ?? 0;

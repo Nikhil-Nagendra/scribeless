@@ -3,7 +3,7 @@
 import { KokoroTTS } from 'kokoro-js';
 import { env } from '@huggingface/transformers';
 import type { TtsRequest, TtsResponse } from './types';
-import { splitText } from './tts-text';
+import { splitTimed } from './tts-text';
 
 // Load ONNX Runtime from this site, not from a CDN.
 env.allowLocalModels = false;
@@ -67,7 +67,7 @@ async function loadModel(preferGpu: boolean) {
 async function speak(id: number, text: string, voice: string, speed: number) {
   if (!tts) throw new Error('Voice model is not loaded');
   current = id;
-  for (const part of splitText(text)) {
+  for (const { text: part, pause } of splitTimed(text)) {
     if (current !== id) return;
     // Run one model call at a time. ONNX sessions do not allow parallel runs.
     const engine = tts;
@@ -80,7 +80,7 @@ async function speak(id: number, text: string, voice: string, speed: number) {
     let peak = 0;
     for (const v of pcm) peak = Math.max(peak, Math.abs(v));
     if (peak > 0.98) for (let i = 0; i < pcm.length; i++) pcm[i] *= 0.98 / peak;
-    post({ type: 'chunk', id, audio: pcm, sampleRate: audio.sampling_rate }, [pcm.buffer]);
+    post({ type: 'chunk', id, audio: pcm, sampleRate: audio.sampling_rate, pause }, [pcm.buffer]);
   }
   post({ type: 'done', id });
 }
