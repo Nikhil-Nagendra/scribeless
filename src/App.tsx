@@ -1,3 +1,4 @@
+import { enterExamLock } from './ui/fullscreen';
 import { useCallback, useEffect, useState } from 'react';
 import { Setup } from './ui/Setup';
 import { ExamScreen } from './ui/ExamScreen';
@@ -62,6 +63,7 @@ export default function App() {
   };
 
   const resume = async () => {
+    if (!session?.finishedAt) void enterExamLock();
     if (!getStt().model) {
       void announce('Loading the voice. Please wait.', true);
       try {

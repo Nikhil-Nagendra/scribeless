@@ -14,6 +14,7 @@ import { decodeWav, recordingFrom, TARGET_RATE } from '../voice/recorder';
 import { getAudio, isComeback, putAudio, type Part, type Session } from '../store/session';
 import { renderMath, renderQuestionHtml } from '../store/export';
 import { useTurnKeys } from './useTurnKeys';
+import { enterExamLock, exitExamLock, isFullscreen } from './fullscreen';
 import { Chat, StatusLight, type Line, type TurnState } from './Chat';
 
 interface Props {
@@ -189,6 +190,7 @@ export function ExamScreen({ session, update, onFinish }: Props) {
     done.current = true;
     turns.cancel();
     await say(T('finished'));
+    exitExamLock();
     onFinish();
   };
 
@@ -481,6 +483,32 @@ export function ExamScreen({ session, update, onFinish }: Props) {
     // Run once.
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Exam lock: full screen while the exam runs. Leaving it covers the exam and goes in the audit log.
+  const [outside, setOutside] = useState(() => !isFullscreen());
+  useEffect(() => {
+    const note = (action: string) => mutate((x) => ({ ...x, log: [...x.log, { t: Date.now(), action, q: cur().id }] }));
+    const onFs = () => {
+      if (done.current) return;
+      const full = isFullscreen();
+      setOutside(!full);
+      note(full ? 'fullscreen-return' : 'fullscreen-exit');
+    };
+    const onVis = () => {
+      if (!done.current) note(document.hidden ? 'page-hidden' : 'page-visible');
+    };
+    const onLeave = (e: BeforeUnloadEvent) => {
+      if (!done.current) e.preventDefault();
+    };
+    document.addEventListener('fullscreenchange', onFs);
+    document.addEventListener('visibilitychange', onVis);
+    window.addEventListener('beforeunload', onLeave);
+    return () => {
+      document.removeEventListener('fullscreenchange', onFs);
+      document.removeEventListener('visibilitychange', onVis);
+      window.removeEventListener('beforeunload', onLeave);
+    };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
   // Timer and time warnings.
   useEffect(() => {
     const id = setInterval(() => {
@@ -530,6 +558,15 @@ export function ExamScreen({ session, update, onFinish }: Props) {
 
   return (
     <div className="exam" role="region" aria-label="Exam. Speak your answer. Say a command, for example next question.">
+      {outside && (
+        <div className="exam-lock" role="alertdialog" aria-modal="true" aria-labelledby="exam-lock-title">
+          <h2 id="exam-lock-title">The exam is out of full screen</h2>
+          <p>The exam keeps running and listening. This exit is written in the audit log.</p>
+          <button autoFocus onClick={() => void enterExamLock()}>
+            Back to full screen
+          </button>
+        </div>
+      )}
       <header className="bar">
         <div>
           <strong>{session.exam.title}</strong>

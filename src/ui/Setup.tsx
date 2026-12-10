@@ -12,6 +12,7 @@ import { piperHint } from '../voice/piper-voices';
 import type { Progress } from '../voice/engine';
 import { LoadCard } from './LoadCard';
 import { MicPanel } from './MicPanel';
+import { enterExamLock } from './fullscreen';
 
 interface Props {
   settings: Settings;
@@ -105,6 +106,8 @@ export function Setup({ settings, onSettings, onStart, announce, hasSaved }: Pro
       void announce(`Type the candidate's ${name.trim() ? 'roll number' : 'name'} first.`, true);
       return;
     }
+    // Full screen needs this click, so ask now, before any wait.
+    void enterExamLock();
     setState('loading');
     setError('');
     live.settings = settings;
