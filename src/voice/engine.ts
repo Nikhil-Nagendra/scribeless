@@ -438,7 +438,7 @@ export class Speaker {
         if (!seg.indic) await this.sayEnglish(seg.text, token);
         else if (this.indicEngine === 'piper') await this.sayPiperIndic(seg.text, lang, token);
         else if (this.useMms(lang)) await this.sayMms(seg.text, lang, token);
-        else await this.sayOnce((id) => this.systemSay(id, seg.text, lang));
+        else await this.saySystem(seg.text, lang, token);
         // A sentence that ends where the script changes still gets its pause before the next voice starts.
         const gap = i < segs.length - 1 ? pauseAfter(seg.text) : 0;
         if (gap >= PAUSE.clause && token === this.token) await new Promise((r) => setTimeout(r, (gap * 1000) / Math.max(0.5, this.rate)));
@@ -473,7 +473,7 @@ export class Speaker {
       console.warn('MMS voice failed', e);
     }
     if (token !== this.token) return;
-    if ('speechSynthesis' in window && window.speechSynthesis.getVoices().length) await this.sayOnce((id) => this.systemSay(id, text, lang));
+    if ('speechSynthesis' in window && window.speechSynthesis.getVoices().length) await this.saySystem(text, lang, token);
     else console.warn('No voice could speak this text');
   }
 
@@ -521,7 +521,7 @@ export class Speaker {
   private async sayEnglish(text: string, token: number): Promise<void> {
     // Wait for the chosen voice (female) instead of a system voice, so the voice never changes.
     // It preloads when the page opens, so this wait is usually short.
-    if (this.engine === 'system') return this.sayOnce((id) => this.systemSay(id, text, 'en'));
+    if (this.engine === 'system') return this.saySystem(text, 'en', token);
     if (this.engine === 'piper-in') {
       const st = this.pipers.get('en-in');
       await this.waitFor(st?.loading ?? null, 60000);
@@ -541,7 +541,7 @@ export class Speaker {
     if (this.kokoroReady && (await this.speakWorker(this.worker, voice, text))) return;
     if (token !== this.token) return;
     // Last choice: the system voice. A device with no system voice would give silence, so skip it then.
-    if ('speechSynthesis' in window && window.speechSynthesis.getVoices().length) await this.sayOnce((id) => this.systemSay(id, text, 'en'));
+    if ('speechSynthesis' in window && window.speechSynthesis.getVoices().length) await this.saySystem(text, 'en', token);
     else console.warn('No voice could speak this text');
   }
 
@@ -581,6 +581,16 @@ export class Speaker {
     this.scheduleBuffer(id, buf);
     const end = this.lastChunkEnd.get(id) ?? 0;
     await new Promise((r) => setTimeout(r, Math.max(0, (end - ctx.currentTime) * 1000)));
+  }
+
+  /** System voice, part by part, with the same pauses as the other voices. */
+  private async saySystem(text: string, lang: Lang, token: number): Promise<void> {
+    const parts = splitTimed(text);
+    for (const [i, p] of parts.entries()) {
+      if (token !== this.token) return;
+      await this.sayOnce((id) => this.systemSay(id, p.text, lang));
+      if (i < parts.length - 1 && token === this.token) await new Promise((r) => setTimeout(r, (p.pause * 1000) / Math.max(0.5, this.rate)));
+    }
   }
 
   private systemSay(id: number, text: string, lang: Lang) {
