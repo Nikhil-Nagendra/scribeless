@@ -5,6 +5,7 @@ import { sarvamSpeak } from './sarvam';
 import { KOKORO_DEFAULT_VOICE, KOKORO_INDIAN_VOICE, type TtsEngine } from './engines';
 import { piperVoiceForLang, type PiperVoiceId } from './piper-voices';
 import { spellNumbers } from '../lib/numwords';
+import { localizeLatin } from '../lib/latin';
 import { PAUSE, pauseAfter, splitTimed } from './tts-text';
 
 
@@ -416,7 +417,8 @@ export class Speaker {
   async say(text: string): Promise<void> {
     this.stop();
     // In an Indian language, numbers are spoken in that language too, not by the English voice.
-    const clean = spellNumbers(text.trim(), this.lang);
+    // Latin letters and words too, so the English voice never speaks inside an Indian language.
+    const clean = localizeLatin(spellNumbers(text.trim(), this.lang), this.lang);
     if (!clean) return;
     const token = this.token;
     this.speaking = true;

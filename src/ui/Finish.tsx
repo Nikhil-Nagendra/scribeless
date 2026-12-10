@@ -1,6 +1,8 @@
 import { useEffect } from 'react';
 import type { Session } from '../store/session';
 import { download, renderMath, renderQuestionHtml, toAudit, toHtml, toLatex } from '../store/export';
+import { t } from '../lib/i18n';
+import { live } from '../voice/instance';
 
 interface Props {
   session: Session;
@@ -14,10 +16,7 @@ export function Finish({ session, onBack, onNew, announce }: Props) {
   const answered = session.exam.questions.filter((q) => (session.answers[q.id] ?? []).some((p) => p.status === 'done')).length;
 
   useEffect(() => {
-    void announce(
-      `The exam is finished. You answered ${answered} of ${session.exam.questions.length} questions. Your answers are saved. The invigilator can now download the answer sheet.`,
-      true,
-    );
+    void announce(t(live.settings.lang, 'answeredCount', { answered, total: session.exam.questions.length }), true);
   }, [announce, answered, session.exam.questions.length]);
 
   return (

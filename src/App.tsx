@@ -11,6 +11,7 @@ import { live as voiceLive, loadSettings, saveSettings, speaker, getStt, sttMode
 import { clearAudio, loadSession, newSession, saveSession, type Session } from './store/session';
 import type { Exam } from './exam/types';
 import { UPDATE_EVENT } from './pwa/offline';
+import { t } from './lib/i18n';
 
 export default function App() {
   const [settings, setSettings] = useState<Settings>(loadSettings);
@@ -65,11 +66,12 @@ export default function App() {
   const resume = async () => {
     if (!session?.finishedAt) void enterExamLock();
     if (!getStt().model) {
-      void announce('Loading the voice. Please wait.', true);
+      void announce(t(settings.lang, 'loading'), true);
       try {
         await loadVoices(settings, () => undefined);
       } catch (e) {
-        void announce(String((e as Error).message), true);
+        const msg = String((e as Error).message);
+        void announce(t(settings.lang, /microphone/i.test(msg) ? 'micBlocked' : 'sttFailed'), true);
         return;
       }
     }

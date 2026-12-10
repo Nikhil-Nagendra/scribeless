@@ -125,7 +125,7 @@ export function Talk({ exam, settings, onSettings, student, onDone }: Props) {
       run().catch((e) => {
         console.error(e);
         const msg = String((e as Error)?.message ?? e);
-        void say(/microphone/i.test(msg) ? msg : t(L(), 'sttFailed'));
+        void say(t(L(), /microphone/i.test(msg) ? 'micBlocked' : 'sttFailed'));
       }),
     );
     return () => {
