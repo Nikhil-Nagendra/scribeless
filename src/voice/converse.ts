@@ -87,8 +87,6 @@ class Turns {
   private manual: 'answer' | 'command' | null = null;
   private queued: { rec: Recording; kind: 'answer' | 'command' } | null = null;
   private spoke = false;
-  /** The student spoke over the voice. Skip further speech until we listen. */
-  private barged = false;
   onState: ((s: TurnState) => void) | null = null;
   onHeard: ((text: string) => void) | null = null;
   /** A take ended and goes to speech-to-text now. Save its audio, so a crash does not lose it. */
@@ -157,31 +155,15 @@ class Turns {
 
   /** Speak, and remember to give the "listening" tick next time. */
   async say(text: string): Promise<void> {
-    if (this.barged) return;
     this.onState?.('speaking');
     this.spoke = true;
-    // Barge-in: if the student starts talking, stop the voice and listen to them.
-    const ac = new AbortController();
-    if (live.settings.bargeIn) {
-      recorder.watch({
-        signal: ac.signal,
-        onLoud: () => {
-          this.barged = true;
-          speaker.stop();
-        },
-      });
-    }
     await speaker.say(text);
-    ac.abort();
     this.onState?.('idle');
   }
 
   /** Wait for the student to speak. Resolves with the words, or null when cancelled or timed out. */
   hear(opts: HearOptions = {}): Promise<Heard | null> {
     this.cancel();
-    const barged = this.barged;
-    this.barged = false;
-    if (barged) this.spoke = false; // They are already talking: no "your turn" tone, no gap.
     return new Promise((resolve) => {
       this.waiter = { resolve, opts };
       if (this.queued) {

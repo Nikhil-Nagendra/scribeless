@@ -419,7 +419,6 @@ export function Setup({ settings, onSettings, onStart, announce, hasSaved }: Pro
         <div className="group">
           <h3>Conversation</h3>
           <div className="toggles">
-            <Toggle label="Stop the voice when the student talks" hint="Best with a headset." checked={settings.bargeIn} onChange={(v) => set('bargeIn', v)} />
             <Toggle label="Read back each part" checked={settings.readBackEach} onChange={(v) => set('readBackEach', v)} />
             <Toggle label="Large text" checked={settings.largeText} onChange={(v) => set('largeText', v)} />
           </div>
