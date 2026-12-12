@@ -68,7 +68,7 @@ export function toHtml(s: Session): string {
             .map(
               (p) =>
                 `<p>${p.pieces
-                  .map((pc) => (pc.kind === 'text' ? esc(pc.text) : renderMath(pc.latex, pc.display, 'mathml')))
+                  .map((pc) => (pc.kind === 'text' ? esc(pc.text).replace(/\n/g, '<br>') : renderMath(pc.latex, pc.display, 'mathml')))
                   .join(' ')}</p>`,
             )
             .join('\n')

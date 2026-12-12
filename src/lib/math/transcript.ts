@@ -2,6 +2,7 @@
 // Prose is never changed. Only the marker words are removed.
 
 import { escapeLatexText } from './escape';
+import { applySpokenPunctuation } from '../punctuation';
 import { spokenMathToLatex } from './parser';
 import type { FormatResult, Mode, Piece } from './types';
 
@@ -128,13 +129,20 @@ export function formatTranscript(raw: string, mode: Mode): FormatResult {
     const p = body.trim() ? mathPiece(body, false, warnings) : null;
     pieces = p ? [p] : [];
   } else {
-    pieces = splitText(raw, warnings);
+    // Spoken punctuation ("full stop", "comma") in prose only. In maths "comma" is a symbol.
+    // A piece that was only punctuation words ("new line") and is now empty goes away.
+    pieces = splitText(raw, warnings).flatMap((p): Piece[] => {
+      if (p.kind !== 'text') return [p];
+      const text = applySpokenPunctuation(p.text);
+      return text === '' && p.text !== '' ? [] : [{ ...p, text }];
+    });
   }
   let latex = '';
   let plain = '';
   for (const p of pieces) {
     if (p.kind === 'text') {
-      latex += escapeLatexText(p.text);
+      // "new paragraph" is a new line in the text. In LaTeX a new paragraph needs an empty line.
+      latex += escapeLatexText(p.text).replace(/\n/g, '\n\n');
       plain += p.text;
     } else {
       latex += p.display ? `\\[${p.latex}\\]` : `$${p.latex}$`;

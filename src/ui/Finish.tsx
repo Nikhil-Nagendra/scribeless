@@ -49,7 +49,7 @@ export function Finish({ session, onBack, onNew, announce }: Props) {
                 <p className="empty">No answer.</p>
               ) : (
                 parts.map((p) => (
-                  <p key={p.id}>
+                  <p key={p.id} className="ans">
                     {p.pieces.map((pc, j) =>
                       pc.kind === 'text' ? (
                         <span key={j}>{pc.text} </span>

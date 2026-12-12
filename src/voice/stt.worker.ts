@@ -8,7 +8,7 @@ import {
 } from '@huggingface/transformers';
 import { isLocalModel, type SttRequest, type SttResponse, type SttModelId } from './types';
 import { splitAtPauses, windowSeconds } from './windows';
-import { collapseRepeats, coverageOk, degenerate, MAX_TOKENS, mergeShortPieces, speechSeconds, splitInHalf } from './pieces';
+import { collapseRepeats, coverageOk, degenerate, joinSentences, MAX_TOKENS, mergeShortPieces, speechSeconds, splitInHalf, splitSentences } from './pieces';
 
 env.allowLocalModels = false;
 env.useBrowserCache = true;
@@ -223,19 +223,31 @@ async function transcribe(id: number, audio: Float32Array, lang: string, prompt?
   const english = model.endsWith('.en');
   const t0 = performance.now();
   const usePrompt = prompt && PROMPTABLE.test(model) ? prompt : undefined;
-  // Cut long audio at pauses. Indian scripts need short pieces, or Whisper stops before the speech ends.
+  // Indian-language models write no full stops. Cut the take at its long silences, one sentence a piece,
+  // so each sentence gets its mark. English Whisper writes its own marks: one sentence (the whole take).
+  const sentences = lang === 'en' ? [audio] : splitSentences(audio, 16000);
+  const texts: string[] = [];
+  // Text so far, for the context prompt.
   const parts: string[] = [];
-  // A short piece joins its neighbour, so no audio is skipped.
-  const pieces = mergeShortPieces(splitAtPauses(audio, 16000, windowSeconds(lang === 'en')), 16000);
   let unclear = false;
-  for (const [n, piece] of pieces.entries()) {
-    // Skip a piece only when it has no speech energy at all.
-    if (speechSeconds(piece, 16000) === 0) continue;
-    const r = await decodePiece(piece, lang, english, usePrompt ? (n === 0 ? usePrompt : parts.join(' ').slice(-300)) : undefined);
-    if (r.text) parts.push(r.text);
-    unclear ||= r.unclear;
+  for (const sentence of sentences) {
+    // Cut long audio at pauses. Indian scripts need short pieces, or Whisper stops before the speech ends.
+    // A short piece joins its neighbour, so no audio is skipped.
+    const pieces = mergeShortPieces(splitAtPauses(sentence, 16000, windowSeconds(lang === 'en')), 16000);
+    const words: string[] = [];
+    for (const piece of pieces) {
+      // Skip a piece only when it has no speech energy at all.
+      if (speechSeconds(piece, 16000) === 0) continue;
+      const r = await decodePiece(piece, lang, english, usePrompt ? (parts.length === 0 ? usePrompt : parts.join(' ').slice(-300)) : undefined);
+      if (r.text) {
+        words.push(r.text);
+        parts.push(r.text);
+      }
+      unclear ||= r.unclear;
+    }
+    texts.push(words.join(' '));
   }
-  post({ type: 'result', id, text: parts.join(' ').trim(), ms: Math.round(performance.now() - t0), ...(unclear ? { warnings: ['unclear-part' as const] } : {}) });
+  post({ type: 'result', id, text: joinSentences(texts, lang), ms: Math.round(performance.now() - t0), ...(unclear ? { warnings: ['unclear-part' as const] } : {}) });
 }
 
 ctx.onmessage = async (e: MessageEvent<SttRequest>) => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { collapseRepeats, coverageOk, degenerate, mergeShortPieces, speechSeconds, splitInHalf } from './pieces';
+import { collapseRepeats, coverageOk, degenerate, joinSentences, mergeShortPieces, speechSeconds, splitInHalf, splitSentences } from './pieces';
 import { takeFull, trimSilence } from './recorder';
 import { splitAtPauses, windowSeconds } from './windows';
 
@@ -119,5 +119,53 @@ describe('recorder limits', () => {
     pcm.set(speech(1), rate);
     const { trimmed } = trimSilence(pcm, rate);
     expect(trimmed.length / rate).toBeGreaterThanOrEqual(1.5 - 0.02);
+  });
+});
+
+describe('sentences from long silences', () => {
+  const R = 16000;
+  /** Speech (a loud tone with a little noise) and silence (faint noise), in seconds. */
+  const take = (...spans: [boolean, number][]) => {
+    const out: number[] = [];
+    let seed = 1;
+    const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647 - 0.5) * 0.002;
+    for (const [speech, sec] of spans) for (let i = 0; i < sec * R; i++) out.push((speech ? 0.3 * Math.sin(i * 0.07) : 0) + rnd());
+    return new Float32Array(out);
+  };
+  const lens = (a: Float32Array[]) => a.map((x) => Math.round((x.length / R) * 10) / 10);
+
+  it('cuts in the middle of each long silence', () => {
+    const a = take([false, 0.3], [true, 2], [false, 1], [true, 3], [false, 1.2], [true, 1.5], [false, 0.5]);
+    const s = splitSentences(a, R);
+    expect(s.length).toBe(3);
+    expect(lens(s)).toEqual([2.8, 4.1, 2.6]);
+    // No sample is lost.
+    expect(s.reduce((n, x) => n + x.length, 0)).toBe(a.length);
+  });
+
+  it('a short pause is not a sentence end', () => {
+    const a = take([true, 2], [false, 0.5], [true, 2], [false, 0.7], [true, 2]);
+    expect(splitSentences(a, R).length).toBe(1);
+  });
+
+  it('silence at the start and end does not cut', () => {
+    expect(splitSentences(take([false, 2], [true, 3], [false, 2]), R).length).toBe(1);
+    expect(splitSentences(take([false, 2]), R).length).toBe(1);
+  });
+
+  it('a short word between silences joins the next sentence', () => {
+    const a = take([true, 2], [false, 1], [true, 0.4], [false, 1], [true, 2]);
+    expect(lens(splitSentences(a, R))).toEqual([2.5, 3.9]);
+    // A short word at the end joins the sentence before it.
+    const b = take([true, 2], [false, 1], [true, 0.4]);
+    expect(splitSentences(b, R).length).toBe(1);
+  });
+
+  it('adds a full stop where the text has no mark', () => {
+    expect(joinSentences(['ಸಸ್ಯಗಳು ಆಹಾರ ತಯಾರಿಸುತ್ತವೆ', 'ಬೆಳಕು ಬೇಕು'], 'kn')).toBe('ಸಸ್ಯಗಳು ಆಹಾರ ತಯಾರಿಸುತ್ತವೆ. ಬೆಳಕು ಬೇಕು');
+    expect(joinSentences(['पानी उबलता है', 'भाप बनती है'], 'hi')).toBe('पानी उबलता है। भाप बनती है');
+    expect(joinSentences(['done.', 'why?', 'next'], 'ta')).toBe('done. why? next');
+    expect(joinSentences(['one', '', ' two '], 'te')).toBe('one. two');
+    expect(joinSentences(['only'], 'kn')).toBe('only');
   });
 });

@@ -6,6 +6,7 @@ import { formatTranscript } from '../lib/math';
 import { speakPieces, speakQuestion } from './speech';
 import { matchCommand, type CommandMatch } from '../lib/commands';
 import { matchChoice, matchTrueFalse, optionLetter } from '../lib/options';
+import { endWithMark, onlySpokenMark } from '../lib/punctuation';
 import { t, type MsgKey } from '../lib/i18n';
 import { questionKind } from '../exam/types';
 import { transcribe, turns, type Heard } from '../voice/converse';
@@ -324,6 +325,28 @@ export function ExamScreen({ session, update, onFinish }: Props) {
     await say(T('stayHere'));
   };
 
+  /**
+   * The take was only spoken punctuation ("full stop"). Put the mark at the end of the last part.
+   * "new paragraph" alone needs nothing: the next take is a new paragraph.
+   */
+  const addMark = (h: Heard, mark: string) => {
+    const qid = cur().id;
+    const i = (sref.current.answers[qid] ?? []).map((p) => p.status).lastIndexOf('done');
+    if (mark === '\n' || i < 0) return earcons.saved();
+    mutate((x) => {
+      const list = [...(x.answers[qid] ?? [])];
+      const p = list[i];
+      const pieces = [...p.pieces];
+      const last = pieces[pieces.length - 1];
+      if (last?.kind === 'text') pieces[pieces.length - 1] = { ...last, text: endWithMark(last.text, mark) };
+      else pieces.push({ kind: 'text', text: mark });
+      const end = (s: string) => (last?.kind === 'text' ? endWithMark(s, mark) : s + mark);
+      list[i] = { ...p, pieces, plain: end(p.plain), latex: end(p.latex) };
+      return { ...x, answers: { ...x.answers, [qid]: list }, log: [...x.log, { t: Date.now(), action: 'punctuate', q: qid, detail: h.text }] };
+    });
+    earcons.saved();
+  };
+
   const handle = async (h: Heard) => {
     if (h.forced && !h.text) return say(T('noSpeech'));
     const forcedCmd = h.forced === 'command';
@@ -332,6 +355,10 @@ export function ExamScreen({ session, update, onFinish }: Props) {
       if (cmd && (cmd.command === 'resume' || cmd.command === 'start')) return runCommand(cmd);
       return;
     }
+    // A take that is only "full stop" or "comma" goes on the end of the answer, before commands ("stop").
+    const kindNow = questionKind(cur());
+    const mark = forcedCmd || sref.current.mode === 'math' || kindNow === 'mcq' || kindNow === 'truefalse' ? null : onlySpokenMark(h.text);
+    if (mark) return addMark(h, mark);
     if (cmd && !(cmd.command === 'yes' || cmd.command === 'no' || cmd.command === 'start')) {
       addLog('voice-command', `${cmd.command}: ${h.text}`);
       return runCommand(cmd);
@@ -363,7 +390,7 @@ export function ExamScreen({ session, update, onFinish }: Props) {
     // "end math" at the end of a maths-mode take closes maths. The next take is text again.
     if (f.closed && sref.current.mode === 'math') mutate((x) => ({ ...x, mode: 'text', log: [...x.log, { t: Date.now(), action: 'mode', detail: 'text' }] }));
     // Only marker words or punctuation: nothing to write.
-    if (!f.plain.replace(/[\s.,;:!?]/g, '')) return earcons.saved();
+    if (!f.plain.replace(/[\s.,;:!?।]/g, '')) return earcons.saved();
     savePart(h, { raw: h.text, pieces: f.pieces, plain: f.plain, latex: f.latex, warnings: f.warnings });
     if (live.settings.readBackEach) await say(`${T('wrote')} ${speakPieces(f.pieces)}`);
     else earcons.saved();

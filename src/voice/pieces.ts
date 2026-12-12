@@ -15,11 +15,11 @@ export const MIN_CHARS_PER_SEC = 4;
 /** Whisper can write at most this many tokens, start tokens included. */
 export const MAX_TOKENS = 444;
 
-/** Seconds of speech in the audio. A speech frame is 20 ms with energy above a floor. */
-export function speechSeconds(audio: Float32Array, rate: number): number {
+/** Which 20 ms frames have speech. A speech frame has energy above a floor: the quietest 10% of frames times 3. */
+function speechFrames(audio: Float32Array, rate: number): { voiced: boolean[]; frame: number } {
   const frame = Math.max(1, Math.round(rate * 0.02));
   const n = Math.floor(audio.length / frame);
-  if (n === 0) return 0;
+  if (n === 0) return { voiced: [], frame };
   const rms = new Float32Array(n);
   for (let f = 0; f < n; f++) {
     let s = 0;
@@ -29,9 +29,64 @@ export function speechSeconds(audio: Float32Array, rate: number): number {
   // The floor is the quietest 10% of frames. Same rule as the recorder.
   const sorted = Array.from(rms).sort((a, b) => a - b);
   const threshold = Math.max(0.006, (sorted[Math.floor(n * 0.1)] ?? 0) * 3);
-  let voiced = 0;
-  for (let f = 0; f < n; f++) if (rms[f] > threshold) voiced++;
-  return (voiced * frame) / rate;
+  return { voiced: Array.from(rms, (r) => r > threshold), frame };
+}
+
+/** Seconds of speech in the audio. A speech frame is 20 ms with energy above a floor. */
+export function speechSeconds(audio: Float32Array, rate: number): number {
+  const { voiced, frame } = speechFrames(audio, rate);
+  return (voiced.filter(Boolean).length * frame) / rate;
+}
+
+/** A silence this long inside a take ends a sentence. The take itself ends at a longer silence. */
+export const SENTENCE_GAP_SEC = 0.8;
+/** Speech shorter than this between two long silences is not a sentence. It joins the next one. */
+export const MIN_SENTENCE_SEC = 1;
+
+/**
+ * Cut a take at its long silences: one piece per sentence. The cut goes in the middle of the silence.
+ * Silence at the start and the end does not cut. No sample is lost: the pieces join back to the audio.
+ */
+export function splitSentences(audio: Float32Array, rate: number, gapSec = SENTENCE_GAP_SEC, minSec = MIN_SENTENCE_SEC): Float32Array[] {
+  const { voiced, frame } = speechFrames(audio, rate);
+  const gap = Math.round((gapSec * rate) / frame);
+  // Cut points in frames.
+  const cuts: number[] = [];
+  const first = voiced.indexOf(true);
+  const last = voiced.lastIndexOf(true);
+  if (first < 0) return [audio];
+  let run = 0;
+  for (let f = first; f <= last; f++) {
+    if (!voiced[f]) run++;
+    else {
+      if (run >= gap) cuts.push(f - Math.ceil(run / 2));
+      run = 0;
+    }
+  }
+  // Speech in each piece, in frames. A short piece loses a cut: it joins the next piece (the last one joins the one before).
+  const minFrames = (minSec * rate) / frame;
+  const speechIn = (a: number, b: number) => voiced.slice(a, b).filter(Boolean).length;
+  for (let k = 0; k <= cuts.length && cuts.length; ) {
+    const a = k === 0 ? 0 : cuts[k - 1];
+    const b = k === cuts.length ? voiced.length : cuts[k];
+    if (speechIn(a, b) < minFrames) cuts.splice(k === cuts.length ? k - 1 : k, 1);
+    else k++;
+  }
+  const bounds = [0, ...cuts.map((c) => c * frame), audio.length];
+  return bounds.slice(1).map((b, i) => audio.subarray(bounds[i], b));
+}
+
+/** Marks that end a sentence or a clause. Text that ends with one needs no full stop. */
+const ENDS = /[.,;:!?।॥]["')\]]*$/u;
+
+/**
+ * Join the text of each sentence. A sentence that ends with no mark gets one: "।" for Hindi, "." for the others.
+ * Empty text is skipped.
+ */
+export function joinSentences(texts: string[], lang: string): string {
+  const mark = lang === 'hi' ? '।' : '.';
+  const kept = texts.map((t) => t.trim()).filter(Boolean);
+  return kept.map((t, i) => (i < kept.length - 1 && !ENDS.test(t) ? t + mark : t)).join(' ');
 }
 
 /** Join pieces that are shorter than minSec to a neighbour. The samples stay the same, in the same order. */
