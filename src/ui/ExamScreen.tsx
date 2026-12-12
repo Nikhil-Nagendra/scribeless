@@ -83,22 +83,32 @@ export function ExamScreen({ session, update, onFinish }: Props) {
   const cur = () => sref.current.exam.questions[sref.current.current];
   const doneParts = () => (sref.current.answers[cur().id] ?? []).filter((p) => p.status === 'done');
 
-  const questionText = () => {
+  /**
+   * withAnswer: the student came back to a question that has an answer. Read the answer
+   * after the question, then say how to go on, so they do not say it all again.
+   */
+  const questionText = (withAnswer = false) => {
     const s = sref.current;
     const q = cur();
     const kind = questionKind(q);
+    const d = withAnswer ? doneParts() : [];
     // Each new line is a new point. The voice leaves a longer pause there than after a sentence.
     let out = `${T('questionIntro', { n: s.current + 1, total: s.exam.questions.length })} `;
     if (q.marks !== undefined) out += `${q.marks === 1 ? T('oneMark') : T('marks', { marks: q.marks })}`;
     out += `\n${speakQuestion(q.text, q.spoken)}`;
     if (kind === 'mcq' && q.options) {
       out += `\n${T('optionsAre')} ` + q.options.map((o, i) => `${optionLetter(i)}. ${q.spokenOptions?.[i] ?? speakQuestion(o)}.`).join(' ');
-      out += `\n${T('mcqPrompt')}`;
-    } else if (kind === 'truefalse') out += `\n${T('tfPrompt')}`;
-    else out += `\n${T('speakAnswer')}`;
+      if (!d.length) out += `\n${T('mcqPrompt')}`;
+    } else if (kind === 'truefalse') {
+      if (!d.length) out += `\n${T('tfPrompt')}`;
+    } else if (!d.length) out += `\n${T('speakAnswer')}`;
+    if (d.length) {
+      out += `\n${T('answeredAlready')}\n${d.map((p) => speakPieces(p.pieces)).join('\n')}`;
+      out += `\n${T(kind === 'mcq' || kind === 'truefalse' ? 'changeChoice' : 'continueAnswer')}`;
+    }
     return out;
   };
-  const readQuestion = () => say(questionText());
+  const readQuestion = (withAnswer = false) => say(questionText(withAnswer));
 
   const readAnswer = async () => {
     const d = doneParts();
@@ -106,12 +116,27 @@ export function ExamScreen({ session, update, onFinish }: Props) {
     await say(`${T('yourAnswer')}\n${d.map((p) => speakPieces(p.pieces)).join('\n')}`);
   };
 
-  const go = async (to: number) => {
+  const go = async (to: number): Promise<void> => {
     const s = sref.current;
     if (to < 0) return say(T('firstQuestion'));
-    if (to >= s.exam.questions.length) return say(T('lastQuestion'));
+    // "Next" on the last question: walk through the questions with no answer, then ask to finish.
+    if (to >= s.exam.questions.length) return askFinish(true);
     mutate((x) => ({ ...x, current: to, log: [...x.log, { t: Date.now(), action: 'go', q: x.exam.questions[to].id }] }));
-    await readQuestion();
+    await readQuestion(true);
+  };
+
+  /** Hear a yes or no. Returns null after two tries with no clear answer. */
+  const hearYesNo = async (prompt: string): Promise<boolean | null> => {
+    for (let i = 0; i < 2; i++) {
+      await say(prompt);
+      const h = await turns.hear({ silenceMs: 1200 });
+      if (!h?.text) continue;
+      log({ who: 'you', text: h.text });
+      const c = matchCommand(h.text)?.command;
+      if (c === 'yes') return true;
+      if (c === 'no') return false;
+    }
+    return null;
   };
 
   /** The last undo or clear that removed more than one part. "put back" restores all of them. */
@@ -196,9 +221,30 @@ export function ExamScreen({ session, update, onFinish }: Props) {
     onFinish();
   };
 
-  const askFinish = async () => {
+  /**
+   * Before finishing, name the questions with no answer and offer each one in turn:
+   * "Do you want to go to question 2?" Yes goes there. No offers the next one.
+   * After the last one (or when all have answers), ask to finish.
+   */
+  const askFinish = async (fromLast = false): Promise<void> => {
     const s = sref.current;
-    const answered = s.exam.questions.filter((q) => (s.answers[q.id] ?? []).some((p) => p.status === 'done')).length;
+    const total = s.exam.questions.length;
+    const missing = s.exam.questions.flatMap((q, i) => ((s.answers[q.id] ?? []).some((p) => p.status === 'done') ? [] : [i + 1]));
+    const answered = total - missing.length;
+    const intro = fromLast ? `${T('lastDone')} ` : '';
+    if (!missing.length) await say(`${intro}${T('allAnswered', { total })}`);
+    else {
+      const nums = missing.length === 1 ? `${missing[0]}` : `${missing.slice(0, -1).join(', ')} ${T('andWord')} ${missing.at(-1)}`;
+      const list = `${T(missing.length === 1 ? 'questionWord' : 'questionsWord')} ${nums}`;
+      await say(`${intro}${T('unansweredList', { answered, total, list })}`);
+      addLog('unanswered', missing.join(','));
+      for (const n of missing) {
+        const yes = await hearYesNo(T('askGoTo', { n }));
+        if (yes) return go(n - 1);
+        // No answer at all: stay where we are, do not finish by silence.
+        if (yes === null) return say(T('continueExam'));
+      }
+    }
     for (let i = 0; i < 2; i++) {
       await say(T('confirmFinish', { answered, total: s.exam.questions.length }));
       const h = await turns.hear({ silenceMs: 1200 });
@@ -475,7 +521,7 @@ export function ExamScreen({ session, update, onFinish }: Props) {
           console.error(e);
         }
       } else await say(T('timerStarted'));
-      await readQuestion();
+      await readQuestion(back);
       while (alive && !done.current) {
         const p = pending.current;
         if (p) {

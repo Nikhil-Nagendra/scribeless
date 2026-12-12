@@ -122,6 +122,16 @@ const EN = {
   welcomeBack: 'Welcome back. Your answers are saved. You are on question {n} of {total}.',
   recovering: 'You were speaking when the page closed. I am writing that part from the saved recording.',
   englishAlso: 'English commands also work.',
+  lastDone: 'That was the last question.',
+  unansweredList: 'You answered {answered} of {total} questions. {list} have no answer.',
+  questionsWord: 'Questions',
+  questionWord: 'Question',
+  andWord: 'and',
+  askGoTo: 'Do you want to go to question {n}? Say yes or no.',
+  allAnswered: 'You answered all {total} questions.',
+  answeredAlready: 'You already answered this question. Your answer so far is:',
+  continueAnswer: 'To add more, keep speaking. It goes after your answer. To start again, say clear answer.',
+  changeChoice: 'To change it, say your new answer. Or say next question.',
 };
 
 export type MsgKey = keyof typeof EN;
@@ -218,6 +228,16 @@ const HI: Record<MsgKey, string> = {
   welcomeBack: 'फिर से स्वागत है। आपके उत्तर सुरक्षित हैं। आप {total} में से प्रश्न {n} पर हैं।',
   recovering: 'पेज बंद होते समय आप बोल रहे थे। वह हिस्सा सेव की गई रिकॉर्डिंग से लिखा जा रहा है।',
   englishAlso: 'इंग्लिश कमांड भी चलते हैं।',
+  lastDone: 'यह आखिरी प्रश्न था।',
+  unansweredList: 'आपने {total} में से {answered} प्रश्नों के उत्तर दिए। {list} का उत्तर नहीं है।',
+  questionsWord: 'प्रश्न',
+  questionWord: 'प्रश्न',
+  andWord: 'और',
+  askGoTo: 'क्या आप प्रश्न {n} पर जाना चाहते हैं? हाँ या नहीं बोलिए।',
+  allAnswered: 'आपने सभी {total} प्रश्नों के उत्तर दिए।',
+  answeredAlready: 'आप इस प्रश्न का उत्तर दे चुके हैं। अब तक आपका उत्तर है:',
+  continueAnswer: 'और जोड़ने के लिए बोलते रहिए। यह आपके उत्तर के बाद लिखा जाएगा। फिर से शुरू करने के लिए पूरा उत्तर हटाओ बोलिए।',
+  changeChoice: 'बदलने के लिए अपना नया उत्तर बोलिए। या अगला प्रश्न बोलिए।',
 };
 
 const KN: Record<MsgKey, string> = {
@@ -312,6 +332,16 @@ const KN: Record<MsgKey, string> = {
   welcomeBack: 'ಮತ್ತೆ ಸ್ವಾಗತ. ನಿಮ್ಮ ಉತ್ತರಗಳು ಸುರಕ್ಷಿತವಾಗಿವೆ. ನೀವು {total} ರಲ್ಲಿ ಪ್ರಶ್ನೆ {n} ರಲ್ಲಿ ಇದ್ದೀರಿ.',
   recovering: 'ಪೇಜ್ ಮುಚ್ಚಿದಾಗ ನೀವು ಮಾತನಾಡುತ್ತಿದ್ದಿರಿ. ಉಳಿಸಿದ ರೆಕಾರ್ಡಿಂಗ್‌ನಿಂದ ಆ ಭಾಗವನ್ನು ಬರೆಯಲಾಗುತ್ತಿದೆ.',
   englishAlso: 'ಇಂಗ್ಲಿಷ್ ಕಮಾಂಡ್‌ಗಳೂ ಕೆಲಸ ಮಾಡುತ್ತವೆ.',
+  lastDone: 'ಅದು ಕೊನೆಯ ಪ್ರಶ್ನೆ.',
+  unansweredList: 'ನೀವು {total} ಪ್ರಶ್ನೆಗಳಲ್ಲಿ {answered} ಪ್ರಶ್ನೆಗಳಿಗೆ ಉತ್ತರಿಸಿದ್ದೀರಿ. {list} ಗೆ ಉತ್ತರ ಇಲ್ಲ.',
+  questionsWord: 'ಪ್ರಶ್ನೆ',
+  questionWord: 'ಪ್ರಶ್ನೆ',
+  andWord: 'ಮತ್ತು',
+  askGoTo: 'ಪ್ರಶ್ನೆ {n} ಗೆ ಹೋಗಬೇಕೇ? ಹೌದು ಅಥವಾ ಇಲ್ಲ ಎಂದು ಹೇಳಿ.',
+  allAnswered: 'ನೀವು ಎಲ್ಲಾ {total} ಪ್ರಶ್ನೆಗಳಿಗೆ ಉತ್ತರಿಸಿದ್ದೀರಿ.',
+  answeredAlready: 'ಈ ಪ್ರಶ್ನೆಗೆ ನೀವು ಈಗಾಗಲೇ ಉತ್ತರಿಸಿದ್ದೀರಿ. ಇಲ್ಲಿಯವರೆಗಿನ ನಿಮ್ಮ ಉತ್ತರ:',
+  continueAnswer: 'ಇನ್ನಷ್ಟು ಸೇರಿಸಲು ಮಾತನಾಡುತ್ತಿರಿ. ಅದು ನಿಮ್ಮ ಉತ್ತರದ ನಂತರ ಬರುತ್ತದೆ. ಮತ್ತೆ ಶುರು ಮಾಡಲು ಪೂರ್ತಿ ಉತ್ತರ ಅಳಿಸಿ ಎಂದು ಹೇಳಿ.',
+  changeChoice: 'ಬದಲಾಯಿಸಲು ನಿಮ್ಮ ಹೊಸ ಉತ್ತರ ಹೇಳಿ. ಅಥವಾ ಮುಂದಿನ ಪ್ರಶ್ನೆ ಎಂದು ಹೇಳಿ.',
 };
 
 const TA: Record<MsgKey, string> = {
@@ -406,6 +436,16 @@ const TA: Record<MsgKey, string> = {
   welcomeBack: 'மீண்டும் வருக. உங்கள் பதில்கள் பாதுகாப்பாக உள்ளன. நீங்கள் {total} கேள்விகளில் கேள்வி {n} இல் இருக்கிறீர்கள்.',
   recovering: 'பக்கம் மூடியபோது நீங்கள் பேசிக்கொண்டிருந்தீர்கள். சேமித்த பதிவிலிருந்து அந்தப் பகுதி எழுதப்படுகிறது.',
   englishAlso: 'இங்கிலீஷ் கட்டளைகளும் வேலை செய்யும்.',
+  lastDone: 'அது கடைசி கேள்வி.',
+  unansweredList: 'நீங்கள் {total} கேள்விகளில் {answered} கேள்விகளுக்கு பதில் அளித்தீர்கள். {list} க்கு பதில் இல்லை.',
+  questionsWord: 'கேள்வி',
+  questionWord: 'கேள்வி',
+  andWord: 'மற்றும்',
+  askGoTo: 'கேள்வி {n} க்குச் செல்ல வேண்டுமா? ஆமாம் அல்லது இல்லை என்று சொல்லுங்கள்.',
+  allAnswered: 'நீங்கள் எல்லா {total} கேள்விகளுக்கும் பதில் அளித்தீர்கள்.',
+  answeredAlready: 'இந்தக் கேள்விக்கு நீங்கள் ஏற்கனவே பதில் அளித்தீர்கள். இதுவரை உங்கள் பதில்:',
+  continueAnswer: 'மேலும் சேர்க்க பேசுங்கள். அது உங்கள் பதிலுக்குப் பின் வரும். மீண்டும் தொடங்க முழு பதிலையும் அழி என்று சொல்லுங்கள்.',
+  changeChoice: 'மாற்ற உங்கள் புதிய பதிலைச் சொல்லுங்கள். அல்லது அடுத்த கேள்வி என்று சொல்லுங்கள்.',
 };
 
 const TE: Record<MsgKey, string> = {
@@ -500,6 +540,16 @@ const TE: Record<MsgKey, string> = {
   welcomeBack: 'మళ్ళీ స్వాగతం. మీ సమాధానాలు భద్రంగా ఉన్నాయి. మీరు {total} లో ప్రశ్న {n} లో ఉన్నారు.',
   recovering: 'పేజీ మూసినప్పుడు మీరు మాట్లాడుతున్నారు. సేవ్ చేసిన రికార్డింగ్ నుంచి ఆ భాగం రాస్తున్నాము.',
   englishAlso: 'ఇంగ్లీష్ కమాండ్‌లు కూడా పనిచేస్తాయి.',
+  lastDone: 'అది చివరి ప్రశ్న.',
+  unansweredList: 'మీరు {total} ప్రశ్నలలో {answered} ప్రశ్నలకు సమాధానం ఇచ్చారు. {list} కు జవాబు లేదు.',
+  questionsWord: 'ప్రశ్న',
+  questionWord: 'ప్రశ్న',
+  andWord: 'మరియు',
+  askGoTo: 'ప్రశ్న {n} కు వెళ్ళాలా? అవును లేదా కాదు అని చెప్పండి.',
+  allAnswered: 'మీరు అన్ని {total} ప్రశ్నలకు సమాధానం ఇచ్చారు.',
+  answeredAlready: 'ఈ ప్రశ్నకు మీరు ఇప్పటికే జవాబు ఇచ్చారు. ఇప్పటివరకు మీ జవాబు:',
+  continueAnswer: 'ఇంకా చేర్చడానికి మాట్లాడుతూ ఉండండి. అది మీ జవాబు తర్వాత వస్తుంది. మళ్ళీ మొదలు పెట్టడానికి మొత్తం జవాబు తొలగించు అని చెప్పండి.',
+  changeChoice: 'మార్చడానికి మీ కొత్త జవాబు చెప్పండి. లేదా తదుపరి ప్రశ్న అని చెప్పండి.',
 };
 
 /** All message tables. Exported for tests. */
