@@ -4,6 +4,7 @@ import { Setup } from './ui/Setup';
 import { ExamScreen } from './ui/ExamScreen';
 import { Finish } from './ui/Finish';
 import { RulesHelp } from './ui/RulesHelp';
+import { ui } from './lib/ui-text';
 import { OfflineStatus } from './ui/OfflineStatus';
 import { Talk } from './ui/Talk';
 import { loadVoices } from './voice/loader';
@@ -121,10 +122,10 @@ export default function App() {
             <Setup settings={settings} onSettings={setSettings} onStart={start} announce={announce} hasSaved={!!session} />
             <p className="center">
               <button className="link" onClick={() => setShowRules((v) => !v)} aria-expanded={showRules}>
-                {showRules ? 'Hide' : 'Show'} the spoken maths rules
+                {ui(settings.lang, showRules ? 'hideRules' : 'showRules')}
               </button>
             </p>
-            {showRules && <RulesHelp />}
+            {showRules && <RulesHelp lang={settings.lang} />}
           </>
         )}
         {phase === 'talk' && pending && <Talk exam={pending.exam} settings={settings} onSettings={setSettings} student={pending.student} onDone={beginExam} />}

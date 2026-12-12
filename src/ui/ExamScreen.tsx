@@ -7,6 +7,7 @@ import { speakPieces, speakQuestion } from './speech';
 import { matchCommand, type CommandMatch } from '../lib/commands';
 import { matchChoice, matchTrueFalse, optionLetter } from '../lib/options';
 import { endWithMark, onlySpokenMark } from '../lib/punctuation';
+import { ui } from '../lib/ui-text';
 import { t, type MsgKey } from '../lib/i18n';
 import { questionKind } from '../exam/types';
 import { transcribe, turns, type Heard } from '../voice/converse';
@@ -584,13 +585,13 @@ export function ExamScreen({ session, update, onFinish }: Props) {
   const left = timeLeft(session, now);
 
   return (
-    <div className="exam" role="region" aria-label="Exam. Speak your answer. Say a command, for example next question.">
+    <div className="exam" role="region" aria-label={ui(L(), 'examRegion')} lang={L()}>
       {outside && (
         <div className="exam-lock" role="alertdialog" aria-modal="true" aria-labelledby="exam-lock-title">
-          <h2 id="exam-lock-title">The exam is out of full screen</h2>
-          <p>The exam keeps running and listening. This exit is written in the audit log.</p>
+          <h2 id="exam-lock-title">{ui(L(), 'lockTitle')}</h2>
+          <p>{ui(L(), 'lockText')}</p>
           <button autoFocus onClick={() => void enterExamLock()}>
-            Back to full screen
+            {ui(L(), 'lockBack')}
           </button>
         </div>
       )}
@@ -625,8 +626,8 @@ export function ExamScreen({ session, update, onFinish }: Props) {
         <div>
           <section className="question" aria-labelledby="qh">
             <h2 id="qh">
-              Question {session.current + 1} of {session.exam.questions.length}
-              {q.marks !== undefined && <span className="marks"> · {q.marks} marks</span>}
+              {ui(L(), 'questionOf', { n: session.current + 1, total: session.exam.questions.length })}
+              {q.marks !== undefined && <span className="marks"> · {q.marks === 1 ? ui(L(), 'oneMarkTag') : ui(L(), 'marksTag', { marks: q.marks })}</span>}
               {q.section && <span className="marks"> · {q.section}</span>}
             </h2>
             <p className="qtext" dangerouslySetInnerHTML={{ __html: renderQuestionHtml(q.text) }} />
@@ -640,14 +641,14 @@ export function ExamScreen({ session, update, onFinish }: Props) {
             {kind === 'truefalse' && <p className="hint">Say “true” or “false”.</p>}
           </section>
 
-          <StatusLight state={paused ? 'idle' : state} level={level} />
+          <StatusLight state={paused ? 'idle' : state} level={level} lang={L()} />
           {paused && <p className="error">Paused. Say “resume”.</p>}
 
           <section className="answer" aria-labelledby="ah">
             <h3 id="ah">
-              Your answer {session.mode === 'math' && <span className="marks">· maths mode</span>}
+              {ui(L(), 'yourAnswer')} {session.mode === 'math' && <span className="marks">· {ui(L(), 'mathsModeTag')}</span>}
             </h3>
-            {parts.length === 0 && <p className="empty">No answer yet. Just speak.</p>}
+            {parts.length === 0 && <p className="empty">{ui(L(), 'noAnswerYet')}</p>}
             <ol className="parts">
               {parts.map((p, i) => (
                 <li key={p.id} className={p.status}>
@@ -657,15 +658,15 @@ export function ExamScreen({ session, update, onFinish }: Props) {
                     )}
                   </div>
                   <details>
-                    <summary>Part {i + 1} details</summary>
+                    <summary>{ui(L(), 'partDetails', { n: i + 1 })}</summary>
                     <dl>
-                      <dt>Exact words heard</dt>
+                      <dt>{ui(L(), 'heard')}</dt>
                       <dd>{p.raw}</dd>
                       <dt>LaTeX</dt>
                       <dd>
                         <code>{p.latex}</code>
                       </dd>
-                      <dt>Engine, time</dt>
+                      <dt>{ui(L(), 'engine')}</dt>
                       <dd>
                         {p.model}, {p.seconds}s audio, {p.sttMs} ms to write
                       </dd>
@@ -677,24 +678,22 @@ export function ExamScreen({ session, update, onFinish }: Props) {
           </section>
         </div>
         <aside>
-          <h3>Conversation</h3>
-          <Chat lines={lines} />
+          <h3>{ui(L(), 'conversation')}</h3>
+          <Chat lines={lines} you={ui(L(), 'you')} />
         </aside>
       </div>
 
-      <details className="helper">
-        <summary>Helper controls (the student does not need these)</summary>
-        <p className="hint">
-          Voice does everything. Backup keys: hold Space = answer, hold Ctrl = command, Escape = stop voice, Q question, R answer, N next, P previous, U undo, T time, E end.
-        </p>
+      <details className="helper" lang={L()}>
+        <summary>{ui(L(), 'helper')}</summary>
+        <p className="hint">{ui(L(), 'helperKeys')}</p>
         <div className="toolbar">
-          <button onClick={() => interrupt(readQuestion)}>Read question</button>
-          <button onClick={() => interrupt(readAnswer)}>Read answer</button>
-          <button onClick={() => interrupt(undo)}>Remove last part</button>
-          <button onClick={() => interrupt(() => go(sref.current.current - 1))}>Previous</button>
-          <button onClick={() => interrupt(() => go(sref.current.current + 1))}>Next</button>
+          <button onClick={() => interrupt(readQuestion)}>{ui(L(), 'readQuestion')}</button>
+          <button onClick={() => interrupt(readAnswer)}>{ui(L(), 'readAnswer')}</button>
+          <button onClick={() => interrupt(undo)}>{ui(L(), 'removeLast')}</button>
+          <button onClick={() => interrupt(() => go(sref.current.current - 1))}>{ui(L(), 'previous')}</button>
+          <button onClick={() => interrupt(() => go(sref.current.current + 1))}>{ui(L(), 'next')}</button>
           <button className="danger" onClick={() => interrupt(askFinish)}>
-            End exam
+            {ui(L(), 'endExam')}
           </button>
         </div>
       </details>

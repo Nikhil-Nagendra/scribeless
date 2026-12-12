@@ -14,6 +14,7 @@ import { loadVoices } from '../voice/loader';
 import { useTurnKeys } from './useTurnKeys';
 import { speakPieces } from './speech';
 import { Chat, StatusLight, type Line, type TurnState } from './Chat';
+import { ui } from '../lib/ui-text';
 import type { Exam } from '../exam/types';
 
 interface Props {
@@ -146,7 +147,7 @@ export function Talk({ exam, settings, onSettings, student, onDone }: Props) {
         <span className="chip">{langInfo(settings.lang).native}</span>
         <span className="chip">{exam.title}</span>
       </p>
-      <StatusLight state={state} level={level} />
+      <StatusLight state={state} level={level} lang={settings.lang} />
       {loading !== null && (
         <LoadCard
           title="Loading the voice"
@@ -161,11 +162,11 @@ export function Talk({ exam, settings, onSettings, student, onDone }: Props) {
         <dt>Roll number</dt>
         <dd>{who.candidate || 'Not yet'}</dd>
       </dl>
-      <Chat lines={lines} />
-      <details className="helper">
-        <summary>Helper controls</summary>
-        <p className="hint">The student needs no keys. Optional: hold Space to answer, hold Ctrl for a command, Escape stops the voice.</p>
-        <button onClick={() => props.current.onDone(who)}>Skip to the exam now</button>
+      <Chat lines={lines} you={ui(settings.lang, 'you')} />
+      <details className="helper" lang={settings.lang}>
+        <summary>{ui(settings.lang, 'talkHelper')}</summary>
+        <p className="hint">{ui(settings.lang, 'talkHint')}</p>
+        <button onClick={() => props.current.onDone(who)}>{ui(settings.lang, 'skip')}</button>
       </details>
     </main>
   );
