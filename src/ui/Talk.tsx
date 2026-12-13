@@ -1,13 +1,19 @@
 // The screen between the student page and the exam. It shows and says the exam details
-// (language, paper, time, number of questions) while the voice loads, then the exam starts.
+// (language, paper, time, number of questions) while the voice loads, offers a short guide
+// with practice, then the exam starts. Ctrl skips the rest (the guide too) and starts the exam
+// as soon as the voice is ready.
 import { useEffect, useRef, useState } from 'react';
 import { t, langInfo, timeOfDay, type Lang, type MsgKey } from '../lib/i18n';
-import { turns } from '../voice/converse';
+import { COMMAND_SAY, COMMANDS, matchCommand } from '../lib/commands';
+import { readReply } from '../lib/confirm';
+import { formatTranscript } from '../lib/math';
+import { turns, type HearOptions } from '../voice/converse';
 import { recorder, speaker, sttModelFor, live, usesSarvam, type Settings } from '../voice/instance';
 import { modelsFor } from '../voice/types';
 import { LoadCard } from './LoadCard';
 import { loadVoices } from '../voice/loader';
 import { useTurnKeys } from './useTurnKeys';
+import { speakPieces } from './speech';
 import { Chat, StatusLight, type Line, type TurnState } from './Chat';
 import { ui } from '../lib/ui-text';
 import type { Exam } from '../exam/types';
@@ -33,19 +39,70 @@ export function Talk({ exam, settings, onSettings, student, onDone }: Props) {
   const props = useRef({ settings, onSettings, onDone });
   props.current = { settings, onSettings, onDone };
 
-  useTurnKeys();
+  // Ctrl on this screen: stop talking, skip the guide, and start the exam when the voice is ready.
+  const skipRef = useRef<() => boolean>(() => false);
+  useTurnKeys(undefined, () => skipRef.current());
 
   useEffect(() => {
     let alive = true;
+    let skipped = false;
+    skipRef.current = () => {
+      if (!skipped) {
+        skipped = true;
+        speaker.stop();
+        turns.cancel();
+      }
+      return true;
+    };
     turns.onState = setState;
     recorder.onLevel = setLevel;
     const L = (): Lang => live.settings.lang;
     const log = (l: Line) => setLines((x) => [...x.slice(-40), l]);
-    const say = async (text: string) => {
+    const go = () => alive && !skipped;
+    /** Say a line. Nothing is said after Ctrl, except with `always` (the loading messages). */
+    const say = async (text: string, always = false) => {
+      if (!alive || (skipped && !always)) return;
       log({ who: 'app', text });
-      if (alive) await turns.say(text);
+      await turns.say(text);
     };
-    const sayK = (k: MsgKey, v?: Record<string, string | number>) => say(t(L(), k, v));
+    const sayK = (k: MsgKey, v?: Record<string, string | number>, always = false) => say(t(L(), k, v), always);
+    const hear = async (o: HearOptions = {}) => {
+      if (!go()) return null;
+      const h = await turns.hear(o);
+      if (h?.text) log({ who: 'you', text: h.text });
+      return go() ? h : null;
+    };
+    const askK = async (k: MsgKey, v?: Record<string, string | number>, o?: HearOptions) => {
+      await sayK(k, v);
+      return hear(o);
+    };
+
+    /** Optional guide, with practice. Ctrl ends it at any point. */
+    async function guide() {
+      const g = await askK('guideOffer', undefined, { silenceMs: 1200 });
+      if (!g?.text || readReply(g.text, () => null).kind === 'no') return;
+      await sayK('guideSkip');
+      await sayK('guideHow');
+      await sayK('guideCommands');
+      await sayK('guideFix');
+      if (L() === 'en') await sayK('guideMaths');
+      const p = await askK('guidePracticeAnswer');
+      if (p?.text) {
+        const f = formatTranscript(p.text, 'text');
+        await say(`${t(L(), 'wrote')} ${speakPieces(f.pieces)}`);
+      }
+      for (let i = 0; i < 2 && go(); i++) {
+        const c = await askK(i ? 'notUnderstood' : 'guidePracticeCommand');
+        const m = c?.text ? matchCommand(c.text) : null;
+        if (m) {
+          const phrase = COMMAND_SAY[L()]?.[m.command] ?? COMMANDS.find((x) => x.command === m.command)?.say ?? m.command;
+          await sayK('guideHeardCommand', { cmd: phrase });
+          break;
+        }
+      }
+      await sayK('guideDone');
+    }
+
     async function run() {
       speaker.lang = L();
       // Load speech-to-text while the welcome plays. Usually it is ready before the welcome ends.
@@ -66,13 +123,15 @@ export function Talk({ exam, settings, onSettings, student, onDone }: Props) {
       if (!alive) return;
       // With Sarvam there is no big download, so do not say "loading".
       if (!done && !usesSarvam(live.settings)) {
-        await sayK('loading');
+        await sayK('loading', undefined, true);
         await ready;
         if (!alive) return;
-        await sayK('ready');
+        await sayK('ready', undefined, true);
       } else await ready;
       if (!alive) return;
 
+      await guide();
+      if (!alive) return;
       props.current.onDone({ name, candidate });
     }
 
@@ -87,6 +146,7 @@ export function Talk({ exam, settings, onSettings, student, onDone }: Props) {
     return () => {
       clearTimeout(timer);
       alive = false;
+      skipRef.current = () => false;
       turns.cancel();
       turns.onState = null;
       recorder.onLevel = null;
@@ -125,7 +185,7 @@ export function Talk({ exam, settings, onSettings, student, onDone }: Props) {
           status="Please wait. The app talks to the student while it loads."
         />
       )}
-      <p className="hint" lang="en">Roll number {who.candidate}. The exam starts on its own.</p>
+      <p className="hint" lang="en">Roll number {who.candidate}. The exam starts on its own. Press Ctrl to skip the guide and start the exam.</p>
       <Chat lines={lines} you={ui(settings.lang, 'you')} />
       <details className="helper" lang={settings.lang}>
         <summary>{ui(settings.lang, 'talkHelper')}</summary>

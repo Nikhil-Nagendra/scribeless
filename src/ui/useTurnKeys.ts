@@ -7,14 +7,18 @@ import { live, speaker } from '../voice/instance';
  * hold Space = this take is an answer; hold Ctrl = this take is a command (when the admin allows it).
  * Escape stops the voice. onKey gets other keys (return true when handled).
  */
-export function useTurnKeys(onKey?: (e: KeyboardEvent) => boolean | void) {
+export function useTurnKeys(onKey?: (e: KeyboardEvent) => boolean | void, onCtrl?: () => boolean) {
   const ref = useRef(onKey);
   ref.current = onKey;
+  // A screen can give Ctrl its own meaning (the guide: skip and start the exam). Return true when handled.
+  const ctrlRef = useRef(onCtrl);
+  ctrlRef.current = onCtrl;
   useEffect(() => {
     const isField = (t: EventTarget | null) =>
       t instanceof HTMLElement && (t.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT', 'BUTTON'].includes(t.tagName));
     const down = (e: KeyboardEvent) => {
       if (e.key === 'Control') {
+        if (!e.repeat && !e.altKey && !e.metaKey && !e.shiftKey && ctrlRef.current?.()) return;
         // Ctrl interrupts the voice and listens for a command, if the admin turned it on.
         if (live.settings.ctrlCommands && !e.repeat && !e.altKey && !e.metaKey && !e.shiftKey) void turns.keyDown('command');
         return;

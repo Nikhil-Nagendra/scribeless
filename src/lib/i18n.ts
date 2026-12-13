@@ -50,6 +50,7 @@ const EN = {
   goodAfternoon: 'Good afternoon.',
   goodEvening: 'Good evening.',
   guideOffer: 'Do you want a short guide on how to use the app? Say yes or no.',
+  guideSkip: 'Press the Control key at any time to stop the guide and start the exam.',
   guideHow:
     'Here is how it works. I read each question to you. Then you speak your answer. When you stop speaking, I write your words. Then I read them back to you. I do not change your words.',
   guideCommands:
@@ -159,6 +160,7 @@ const HI: Record<MsgKey, string> = {
   goodAfternoon: 'शुभ दोपहर।',
   goodEvening: 'शुभ संध्या।',
   guideOffer: 'क्या आप ऐप चलाने का छोटा सा तरीका सुनना चाहते हैं? हाँ या नहीं बोलिए।',
+  guideSkip: 'गाइड रोककर परीक्षा शुरू करने के लिए कभी भी कंट्रोल बटन दबाइए।',
   guideHow:
     'यह ऐसे काम करता है। हर प्रश्न आपको पढ़कर सुनाया जाएगा। फिर आप अपना उत्तर बोलिए। जब आप बोलना बंद करेंगे, आपके शब्द लिख दिए जाएँगे। फिर वे आपको पढ़कर सुनाए जाएँगे। आपके शब्द बदले नहीं जाते।',
   guideCommands:
@@ -266,6 +268,7 @@ const KN: Record<MsgKey, string> = {
   goodAfternoon: 'ಶುಭ ಮಧ್ಯಾಹ್ನ.',
   goodEvening: 'ಶುಭ ಸಂಜೆ.',
   guideOffer: 'ಆ್ಯಪ್ ಹೇಗೆ ಬಳಸುವುದು ಎಂದು ಒಂದು ಚಿಕ್ಕ ಮಾರ್ಗದರ್ಶನ ಬೇಕೇ? ಹೌದು ಅಥವಾ ಇಲ್ಲ ಎಂದು ಹೇಳಿ.',
+  guideSkip: 'ಮಾರ್ಗದರ್ಶನ ನಿಲ್ಲಿಸಿ ಪರೀಕ್ಷೆ ಪ್ರಾರಂಭಿಸಲು ಯಾವಾಗ ಬೇಕಾದರೂ ಕಂಟ್ರೋಲ್ ಬಟನ್ ಒತ್ತಿ.',
   guideHow:
     'ಇದು ಹೀಗೆ ಕೆಲಸ ಮಾಡುತ್ತದೆ. ನಾನು ಪ್ರತಿ ಪ್ರಶ್ನೆಯನ್ನು ಓದುತ್ತೇನೆ. ನಂತರ ನೀವು ನಿಮ್ಮ ಉತ್ತರ ಹೇಳಿ. ನೀವು ಮಾತು ನಿಲ್ಲಿಸಿದಾಗ, ನಾನು ನಿಮ್ಮ ಮಾತುಗಳನ್ನು ಬರೆಯುತ್ತೇನೆ. ನಂತರ ಅವುಗಳನ್ನು ಓದಿ ಹೇಳುತ್ತೇನೆ. ನಾನು ನಿಮ್ಮ ಮಾತುಗಳನ್ನು ಬದಲಾಯಿಸುವುದಿಲ್ಲ.',
   guideCommands:
@@ -373,6 +376,7 @@ const TA: Record<MsgKey, string> = {
   goodAfternoon: 'மதிய வணக்கம்.',
   goodEvening: 'மாலை வணக்கம்.',
   guideOffer: 'ஆப்பை எப்படிப் பயன்படுத்துவது என்று ஒரு சிறிய வழிகாட்டல் வேண்டுமா? ஆமாம் அல்லது இல்லை என்று சொல்லுங்கள்.',
+  guideSkip: 'வழிகாட்டலை நிறுத்தித் தேர்வைத் தொடங்க, எப்போது வேண்டுமானாலும் கண்ட்ரோல் பொத்தானை அழுத்துங்கள்.',
   guideHow:
     'இது இப்படி வேலை செய்யும். நான் ஒவ்வொரு கேள்வியையும் படிப்பேன். பிறகு நீங்கள் உங்கள் பதிலைச் சொல்லுங்கள். நீங்கள் பேசி முடித்ததும், உங்கள் வார்த்தைகளை நான் எழுதுவேன். பிறகு அவற்றை உங்களுக்குப் படித்துக் காட்டுவேன். உங்கள் வார்த்தைகளை நான் மாற்ற மாட்டேன்.',
   guideCommands:
@@ -480,6 +484,7 @@ const TE: Record<MsgKey, string> = {
   goodAfternoon: 'శుభ మధ్యాహ్నం.',
   goodEvening: 'శుభ సాయంత్రం.',
   guideOffer: 'యాప్ ఎలా వాడాలో చిన్న గైడ్ కావాలా? అవును లేదా కాదు అని చెప్పండి.',
+  guideSkip: 'గైడ్ ఆపి పరీక్ష ప్రారంభించడానికి ఎప్పుడైనా కంట్రోల్ బటన్ నొక్కండి.',
   guideHow:
     'ఇది ఇలా పనిచేస్తుంది. నేను ప్రతి ప్రశ్నను చదివి వినిపిస్తాను. తర్వాత మీరు మీ జవాబు చెప్పండి. మీరు మాట్లాడటం ఆపినప్పుడు, నేను మీ మాటలు రాస్తాను. తర్వాత వాటిని మీకు చదివి వినిపిస్తాను. నేను మీ మాటలు మార్చను.',
   guideCommands:
