@@ -113,11 +113,11 @@ You:  अगला प्रश्न          -> a command: goes to question 2
 | anything else | Written in the answer, word for word, then read back |
 | "read the question" | Reads the question again |
 | "read my answer" | Reads the full answer |
+| "read it again" / "pardon" | Repeats what the app said last |
 | "next question" / "previous question" / "go to question 3" | Moves between questions |
 | "undo" / "put it back" | Removes the last part / restores it |
 | "maths mode" / "text mode" | All speech is maths / say "math … end math" around maths |
 | "how much time" | Time left |
-| "pause" / "resume" | Stop listening for a moment |
 | "help" | Lists the commands |
 | "finish exam" | Asks "are you sure?" — say yes or no |
 

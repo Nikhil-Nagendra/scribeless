@@ -25,12 +25,9 @@ export type Command =
   | 'help'
   | 'play-audio'
   | 'finish'
-  | 'pause'
-  | 'resume'
   | 'start'
   | 'yes'
-  | 'no'
-  | 'stop';
+  | 'no';
 
 export interface CommandMatch {
   command: Command;
@@ -62,9 +59,6 @@ export const COMMANDS: { command: Command; say: string; does: string }[] = [
   { command: 'text-mode', say: 'text mode', does: 'You say words. Say "math" and "end math" around maths.' },
   { command: 'play-audio', say: 'play recording', does: 'Plays your last recording.' },
   { command: 'time', say: 'time left', does: 'Tells the time that is left.' },
-  { command: 'stop', say: 'stop', does: 'Stops the voice.' },
-  { command: 'pause', say: 'pause', does: 'Stops listening. Say "resume" to continue.' },
-  { command: 'resume', say: 'resume', does: 'Starts listening again.' },
   { command: 'start', say: 'start', does: 'Starts the exam and the timer.' },
   { command: 'help', say: 'help', does: 'Tells the commands.' },
   { command: 'finish', say: 'end exam', does: 'Finishes the exam. The app asks you to say "yes" to confirm.' },
@@ -83,28 +77,28 @@ export const COMMAND_SAY: Record<Lang, Partial<Record<Command, string>>> = {
     'read-question': 'प्रश्न पढ़ो', 'read-answer': 'उत्तर पढ़ो', 'read-last': 'आखिरी हिस्सा पढ़ो',
     next: 'अगला प्रश्न', previous: 'पिछला प्रश्न', goto: 'प्रश्न 3 पर जाओ', undo: 'हटाओ', redo: 'वापस लाओ', clear: 'पूरा उत्तर हटाओ',
     'math-mode': 'गणित मोड', 'text-mode': 'टेक्स्ट मोड', 'play-audio': 'रिकॉर्डिंग चलाओ', time: 'कितना समय बचा है',
-    stop: 'बंद करो', pause: 'पॉज़', resume: 'जारी रखो', start: 'शुरू करो', help: 'मदद', finish: 'परीक्षा खत्म करो',
+    start: 'शुरू करो', help: 'मदद', finish: 'परीक्षा खत्म करो',
     yes: 'हाँ', no: 'नहीं',
   },
   kn: {
     'read-question': 'ಪ್ರಶ್ನೆ ಓದಿ', 'read-answer': 'ಉತ್ತರ ಓದಿ', 'read-last': 'ಕೊನೆಯ ಭಾಗ ಓದಿ',
     next: 'ಮುಂದಿನ ಪ್ರಶ್ನೆ', previous: 'ಹಿಂದಿನ ಪ್ರಶ್ನೆ', goto: 'ಪ್ರಶ್ನೆ 3', undo: 'ಅಳಿಸಿ', redo: 'ವಾಪಸ್ ಹಾಕಿ', clear: 'ಪೂರ್ತಿ ಉತ್ತರ ಅಳಿಸಿ',
     'math-mode': 'ಗಣಿತ ಮೋಡ್', 'text-mode': 'ಟೆಕ್ಸ್ಟ್ ಮೋಡ್', 'play-audio': 'ರೆಕಾರ್ಡಿಂಗ್ ಪ್ಲೇ ಮಾಡಿ', time: 'ಎಷ್ಟು ಸಮಯ ಉಳಿದಿದೆ',
-    stop: 'ನಿಲ್ಲಿಸಿ', pause: 'ವಿರಾಮ', resume: 'ಮುಂದುವರಿಸಿ', start: 'ಶುರು ಮಾಡಿ', help: 'ಸಹಾಯ', finish: 'ಪರೀಕ್ಷೆ ಮುಗಿಸಿ',
+    start: 'ಶುರು ಮಾಡಿ', help: 'ಸಹಾಯ', finish: 'ಪರೀಕ್ಷೆ ಮುಗಿಸಿ',
     yes: 'ಹೌದು', no: 'ಇಲ್ಲ',
   },
   ta: {
     'read-question': 'கேள்வியைப் படி', 'read-answer': 'பதிலைப் படி', 'read-last': 'கடைசி பகுதியைப் படி',
     next: 'அடுத்த கேள்வி', previous: 'முந்தைய கேள்வி', goto: 'கேள்வி 3', undo: 'அழி', redo: 'திரும்பப் போடு', clear: 'முழு பதிலையும் அழி',
     'math-mode': 'கணித மோட்', 'text-mode': 'டெக்ஸ்ட் மோட்', 'play-audio': 'ரெக்கார்டிங் ப்ளே பண்ணு', time: 'எவ்வளவு நேரம் இருக்கு',
-    stop: 'நிறுத்து', pause: 'இடைநிறுத்து', resume: 'தொடரவும்', start: 'தொடங்கு', help: 'உதவி', finish: 'தேர்வை முடி',
+    start: 'தொடங்கு', help: 'உதவி', finish: 'தேர்வை முடி',
     yes: 'ஆமாம்', no: 'இல்லை',
   },
   te: {
     'read-question': 'ప్రశ్న చదువు', 'read-answer': 'జవాబు చదువు', 'read-last': 'చివరి భాగం చదువు',
     next: 'తదుపరి ప్రశ్న', previous: 'మునుపటి ప్రశ్న', goto: 'ప్రశ్న 3', undo: 'తొలగించు', redo: 'తిరిగి పెట్టు', clear: 'మొత్తం జవాబు తొలగించు',
     'math-mode': 'గణిత మోడ్', 'text-mode': 'టెక్స్ట్ మోడ్', 'play-audio': 'రికార్డింగ్ ప్లే చేయి', time: 'ఎంత సమయం ఉంది',
-    stop: 'ఆపు', pause: 'విరామం', resume: 'కొనసాగించు', start: 'ప్రారంభించు', help: 'సహాయం', finish: 'పరీక్ష ముగించు',
+    start: 'ప్రారంభించు', help: 'సహాయం', finish: 'పరీక్ష ముగించు',
     yes: 'అవును', no: 'కాదు',
   },
 };
@@ -156,9 +150,6 @@ const CANON_TABLE: [string, string[]][] = [
   ['minutes', ['मिनट', 'ಮಿನಿಟ್', 'ನಿಮಿಷ', 'நிமிடம்', 'நிமிஷம்', 'నిమిషాలు', 'నిమిషం']],
   ['help', ['मदद', 'सहायता', 'हेल्प', 'madad', 'sahayata', 'ಸಹಾಯ', 'ಹೆಲ್ಪ್', 'உதவி', 'ஹெல்ப்', 'సహాయం', 'సహాయ', 'హెల్ప్']],
   ['commands', ['कमांड', 'कमांड्स', 'ಕಮಾಂಡ್', 'ಕಮಾಂಡ್‌ಗಳು', 'கமாண்ட்', 'கட்டளைகள்', 'కమాండ్', 'కమాండ్లు']],
-  ['pause', ['पॉज', 'पॉस', 'रुको', 'रुकिए', 'रुक', 'रुक जाओ', 'ठहरो', 'ruko', 'rukiye', 'ruk jao', 'ಪಾಜ್', 'ವಿರಾಮ', 'இடைநிறுத்து', 'இடைநிறுத்தவும்', 'பாஸ்', 'பாஸ் பண்ணு',
-    'పాజ్', 'విరామం', 'ఆగు', 'ఆగండి']],
-  ['resume', ['रिज्यूम', 'रिजूम', 'जारी रखो', 'जारी रखिए', 'जारी', 'jaari rakho', 'jari rakho', 'ರೆಸ್ಯೂಮ್', 'ರಿಸ್ಯೂಮ್', 'ரெஸ்யூம்', 'రెజ్యూమ్', 'రిజ్యూమ్']],
   ['start', ['शुरू', 'शुरु', 'स्टार्ट', 'आरंभ', 'प्रारंभ', 'shuru', 'suru', 'ಶುರು', 'ಸ್ಟಾರ್ಟ್', 'ஸ்டார்ட்', 'ஆரம்பி', 'ஆரம்பிக்கலாம்', 'ஆரம்பம்', 'స్టార్ట్', 'మొదలుపెట్టు', 'మొదలుపెట్టండి', 'మొదలు']],
   ['stop', ['स्टॉप', 'बंद', 'चुप', 'chup', 'ಸ್ಟಾಪ್', 'ஸ்டாப்', 'స్టాప్', 'ఆపు', 'ఆపండి']],
   ['finish', ['फिनिश', 'समाप्त', 'खत्म', 'खतम', 'khatam', 'khatm', 'khattam', 'samapt', 'ಫಿನಿಶ್', 'ஃபினிஷ்', 'ఫినిష్', 'అయిపోయింది']],
@@ -189,8 +180,7 @@ const STEM_TABLE: [string, string][] = [
   ['ಅಳಿಸ', 'undo'], ['அழி', 'undo'], ['நீக்', 'undo'], ['తొలగించ', 'undo'],
   ['ಮುಗಿ', 'finish'], ['முடி', 'finish'], ['ముగి', 'finish'],
   ['ಪ್ರಾರಂಭ', 'start'], ['தொடங்', 'start'], ['ప్రారంభ', 'start'],
-  ['ಮುಂದುವರ', 'resume'], ['ಮುಂದುವರೆ', 'resume'], ['தொடர', 'resume'], ['தொடரு', 'resume'], ['కొనసాగ', 'resume'],
-  ['ಮುಂದುವರಿ', 'resume'], ['இடைநிறுத்', 'pause'], ['ನಿಲ್ಲಿಸ', 'stop'], ['நிறுத்', 'stop'],
+  ['ನಿಲ್ಲಿಸ', 'stop'], ['நிறுத்', 'stop'],
   ['பகுதி', 'part'], ['ರೆಕಾರ್ಡ', 'recording'],
 ];
 
@@ -329,9 +319,6 @@ const STRICT_RULES: [Command, RegExp][] = [
   ['yes', R('(?:yes|yeah|yep|yup|ya|yah|ok|okay|sure|correct|confirm|confirmed)(?: (?:yes|ok|okay|sure|finish|end|confirm))?|(?:s|is) right|go ahead')],
   ['no', R('no|nope|nah|cancel|continue|keep going|no no|not now|not yet')],
   ['finish', R('(?:end|and|finish|submit|complete|stop|close)(?: with)? (?:exam|test|paper)|(?:exam|test|paper) (?:finish|end|over|done|submit|stop|complete)|finish|submit|i am done|i m done|im done|(?:i have|i ve|i am) finished(?: (?:exam|test|paper))?')],
-  ['stop', R('stop|quiet|silence|shush|be quiet|stop talking|stop reading|stop speaking')],
-  ['pause', R('pause|pause (?:exam|test)|hold on|take break|(?:exam|test) pause')],
-  ['resume', R('resume|unpause|resume (?:exam|test)|continue (?:exam|test)|carry on|go on|i am back|i m back|(?:exam|test) resume')],
   ['start', R('(?:start|begin)(?: (?:exam|test))?|(?:exam|test) start|ready|i am ready|i m ready|im ready')],
   ['read-last', R(`${READ}(?: out)? last(?: part| line| sentence| bit)?|last(?: part| line| sentence)? ${READ}|what was last thing i (?:said|say|wrote)`)],
   ['read-question', R(`${READ}(?: out)?(?: me)? question|question ${READ}|what (?:is|was) question|question what(?: is| was)?|what question|i (?:didn t|did not|couldn t|could not) hear(?: question)?`)],
@@ -389,9 +376,6 @@ function matchKeywords(words: string[]): CommandMatch | null {
 
   // Whisper often hears "end exam" as "and exam".
   if ((any('end', 'and', 'finish', 'finished', 'submit', 'complete', 'stop') && any('exam', 'test', 'paper')) || t === 'i am done' || t === 'i m done') return { command: 'finish' };
-  if (any('stop', 'quiet', 'silence', 'shush') && words.length <= 3) return { command: 'stop' };
-  if (any('pause')) return { command: 'pause' };
-  if (any('resume', 'unpause')) return { command: 'resume' };
   if (any('go', 'goto', 'jump', 'open', 'switch', 'show') && any('question', 'number')) {
     const n = questionNumber(words);
     if (n) return { command: 'goto', n };

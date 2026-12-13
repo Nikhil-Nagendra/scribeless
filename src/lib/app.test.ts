@@ -31,7 +31,6 @@ describe('voice commands (Ctrl takes)', () => {
     expect(c('Stop the exam')).toBe('finish');
     expect(c('Yes.')).toBe('yes');
     expect(c('No')).toBe('no');
-    expect(c('Stop.')).toBe('stop');
   });
   it('reads question numbers', () => {
     expect(matchCommand('Go to question 3')).toEqual({ command: 'goto', n: 3 });

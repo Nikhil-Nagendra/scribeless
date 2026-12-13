@@ -10,10 +10,10 @@ describe('strict commands (hands-free takes)', () => {
     ['Next question.', 'next'], ['Next.', 'next'], ['Go to question 5', 'goto'], ['Read the question again please', 'read-question'],
     ['Read my answer', 'read-answer'], ['Undo', 'undo'], ['Undo that', 'undo'], ['Delete that', 'undo'], ['Put it back', 'redo'],
     ['How much time is left?', 'time'], ['Time left', 'time'], ['Help', 'help'], ['Finish exam', 'finish'], ['End the exam', 'finish'],
-    ['And exam.', 'finish'], ['Pause', 'pause'], ['Resume', 'resume'], ['Previous question', 'previous'], ['Go back', 'previous'],
+    ['And exam.', 'finish'], ['Previous question', 'previous'], ['Go back', 'previous'],
     ['Maths mode', 'math-mode'], ['Text mode', 'text-mode'], ['Please read the question', 'read-question'],
     ['Can you read my answer?', 'read-answer'], ["Let's go to the next question", 'next'], ['OK, next question.', 'next'],
-    ['I want to finish the exam', 'finish'], ['Stop.', 'stop'], ['Read last part', 'read-last'], ['Play my recording', 'play-audio'],
+    ['I want to finish the exam', 'finish'], ['Read last part', 'read-last'], ['Play my recording', 'play-audio'],
     ['अगला प्रश्न', 'next'], ['agla sawal', 'next'], ['ಮುಂದಿನ ಪ್ರಶ್ನೆ', 'next'], ['அடுத்த கேள்வி', 'next'], ['తదుపరి ప్రశ్న', 'next'], ['తదుపరి ప్రచ్ఛన', 'next'],
     ['తర్వాతి ప్రశ్న', 'next'], ['नेक्स्ट क्वेश्चन', 'next'], ['ನೆಕ್ಸ್ಟ್', 'next'], ['நெக்ஸ்ட்', 'next'], ['నెక్స్ట్', 'next'],
     ['रीड क्वेश्चन', 'read-question'], ['अंडू', 'undo'], ['अगले प्रश्न पर जाओ।', 'next'], ['next question pe jao', 'next'],
@@ -67,6 +67,13 @@ describe('strict commands (hands-free takes)', () => {
     expect(strict(raw)).toBe(cmd);
   });
 
+  it('has no stop, pause or resume command in any language', () => {
+    for (const w of ['Stop', 'Stop talking', 'Pause', 'Hold on', 'Resume', 'Carry on', 'Go on', "I'm back", 'रुको', 'जारी रखो', 'ವಿರಾಮ', 'ಮುಂದುವರಿಸಿ', 'இடைநிறுத்து', 'தொடரவும்', 'విరామం', 'కొనసాగించు', 'ఆపు'])
+      expect(strict(w), w).toBeNull();
+    // "Stop the exam" still finishes.
+    expect(strict('Stop the exam')).toBe('finish');
+  });
+
   it('keeps rejected variants as answers', () => {
     for (const w of ['Move ahead', 'Pass', 'Move back', 'Let me hear it', 'Wrong', "That's all I'm done", "I'll come back to this later"]) expect(strict(w), w).toBeNull();
   });
@@ -113,8 +120,6 @@ describe('non-strict commands (Ctrl takes)', () => {
     expect(loose('ok next question please')).toBe('next');
     expect(loose('ಪರೀಕ್ಷೆ ಮುಗಿದಿದೆ')).toBe('finish');
     expect(loose('நேரம் எவ்வளவு')).toBe('time');
-    expect(loose('పాజ్')).toBe('pause');
-    expect(loose('please resume now')).toBe('resume');
     expect(loose('let us begin')).toBe('start');
     expect(loose('प्रश्न 4 पर चलिए')).toBe('goto');
   });

@@ -41,12 +41,6 @@ export function ExamScreen({ session, update, onFinish }: Props) {
   const [state, setState] = useState<TurnState>('idle');
   const [level, setLevel] = useState(0);
   const [lines, setLines] = useState<Line[]>([]);
-  const [paused, setPausedState] = useState(false);
-  const pausedRef = useRef(false);
-  const setPaused = (v: boolean) => {
-    pausedRef.current = v;
-    setPausedState(v);
-  };
   const sref = useRef(session);
   sref.current = session;
   const pending = useRef<(() => Promise<void>) | null>(null);
@@ -314,14 +308,7 @@ export function ExamScreen({ session, update, onFinish }: Props) {
       case 'help': return say(T('help'));
       case 'play-audio': return playAudio();
       case 'finish': return askFinish();
-      case 'pause':
-        setPaused(true);
-        return say(T('paused'));
-      case 'resume':
       case 'start':
-        setPaused(false);
-        return say(T('resumed'));
-      case 'stop':
       case 'yes':
       case 'no':
         return;
@@ -410,10 +397,6 @@ export function ExamScreen({ session, update, onFinish }: Props) {
     if (h.forced && !h.text) return say(T('noSpeech'));
     const forcedCmd = h.forced === 'command';
     const cmd = h.forced === 'answer' ? null : matchCommand(h.text, { strict: !forcedCmd });
-    if (pausedRef.current) {
-      if (cmd && (cmd.command === 'resume' || cmd.command === 'start')) return runCommand(cmd);
-      return;
-    }
     // The student is typing. The microphone may hear the keys: only commands count until they press Enter.
     if (draftRef.current.trim() && !cmd && h.forced !== 'answer') return;
     // A take that is only "full stop" or "comma" goes on the end of the answer, before commands ("stop").
@@ -781,8 +764,7 @@ export function ExamScreen({ session, update, onFinish }: Props) {
             )}
           </section>
 
-          <StatusLight state={paused ? 'idle' : state} level={level} lang={L()} />
-          {paused && <p className="error">Paused. Say “resume”.</p>}
+          <StatusLight state={state} level={level} lang={L()} />
 
           <section className="answer" aria-labelledby="ah">
             <h3 id="ah">
