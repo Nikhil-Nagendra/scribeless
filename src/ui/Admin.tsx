@@ -13,6 +13,7 @@ import type { Progress } from '../voice/engine';
 import { LoadCard } from './LoadCard';
 import { MicPanel } from './MicPanel';
 import { SpeakerTest } from './SpeakerTest';
+import { SaveFolderCard, ScheduleCard } from './AdminExam';
 import { usePreload } from './usePreload';
 
 interface Props {
@@ -345,6 +346,9 @@ export function Admin({ settings, onSettings, exam, onExam }: Props) {
             <Toggle label="Large text" checked={settings.largeText} onChange={(v) => set('largeText', v)} />
           </div>
         </section>
+
+        <ScheduleCard n={5} />
+        <SaveFolderCard n={6} />
 
         <section aria-labelledby="go" className="card start">
           <h2 id="go" className="sr-only">

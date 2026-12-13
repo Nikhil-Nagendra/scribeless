@@ -5,6 +5,8 @@ import type { Exam } from '../exam/types';
 import { live, recorder, speaker, type Settings } from '../voice/instance';
 import { enterExamLock } from './fullscreen';
 import { usePreload } from './usePreload';
+import { t } from '../lib/i18n';
+import { fmtWhen, loadSchedule, scheduleState } from '../exam/schedule';
 
 interface Props {
   settings: Settings;
@@ -21,9 +23,24 @@ export function Home({ settings, exam, onStart, hasSaved }: Props) {
   const nameRef = useRef<HTMLInputElement>(null);
   const rollRef = useRef<HTMLInputElement>(null);
   usePreload(settings);
+  const [closed, setClosed] = useState('');
+
+  /** The admin's schedule. Outside it, say why and do not start. */
+  function notOpenMessage(): string {
+    const st = scheduleState(loadSchedule(), Date.now());
+    if (st.open) return '';
+    return st.why === 'before' ? t(settings.lang, 'examNotStarted', { when: fmtWhen(st.start, settings.lang) }) : t(settings.lang, 'examClosed', { when: fmtWhen(st.end, settings.lang) });
+  }
 
   function start(ev: FormEvent) {
     ev.preventDefault();
+    const msg = notOpenMessage();
+    setClosed(msg);
+    if (msg) {
+      speaker.lang = settings.lang;
+      void Promise.resolve(speaker.say(msg)).catch(() => undefined);
+      return;
+    }
     if (!name.trim() || !candidate.trim()) {
       setMissing(true);
       (name.trim() ? rollRef : nameRef).current?.focus();
@@ -91,6 +108,11 @@ export function Home({ settings, exam, onStart, hasSaved }: Props) {
             </span>
           )}
         </label>
+        {closed && (
+          <p role="alert" className="error">
+            {closed}
+          </p>
+        )}
         <button type="submit" className="primary big">
           Start (Enter)
         </button>

@@ -133,6 +133,8 @@ const EN = {
   answeredAlready: 'You already answered this question. Your answer so far is:',
   continueAnswer: 'To add more, keep speaking. It goes after your answer. To start again, say clear answer.',
   changeChoice: 'To change it, say your new answer. Or say next question.',
+  examNotStarted: 'The exam has not started yet. It starts on {when}. Please wait.',
+  examClosed: 'The exam is closed. It ended on {when}. Please ask the invigilator.',
 };
 
 export type MsgKey = keyof typeof EN;
@@ -240,6 +242,8 @@ const HI: Record<MsgKey, string> = {
   answeredAlready: 'आप इस प्रश्न का उत्तर दे चुके हैं। अब तक आपका उत्तर है:',
   continueAnswer: 'और जोड़ने के लिए बोलते रहिए। यह आपके उत्तर के बाद लिखा जाएगा। फिर से शुरू करने के लिए पूरा उत्तर हटाओ बोलिए।',
   changeChoice: 'बदलने के लिए अपना नया उत्तर बोलिए। या अगला प्रश्न बोलिए।',
+  examNotStarted: 'परीक्षा अभी शुरू नहीं हुई है। यह {when} शुरू होगी। कृपया प्रतीक्षा कीजिए।',
+  examClosed: 'परीक्षा बंद हो गई है। यह {when} समाप्त हुई। कृपया निरीक्षक से पूछिए।',
 };
 
 const KN: Record<MsgKey, string> = {
@@ -345,6 +349,8 @@ const KN: Record<MsgKey, string> = {
   answeredAlready: 'ಈ ಪ್ರಶ್ನೆಗೆ ನೀವು ಈಗಾಗಲೇ ಉತ್ತರಿಸಿದ್ದೀರಿ. ಇಲ್ಲಿಯವರೆಗಿನ ನಿಮ್ಮ ಉತ್ತರ:',
   continueAnswer: 'ಇನ್ನಷ್ಟು ಸೇರಿಸಲು ಮಾತನಾಡುತ್ತಿರಿ. ಅದು ನಿಮ್ಮ ಉತ್ತರದ ನಂತರ ಬರುತ್ತದೆ. ಮತ್ತೆ ಶುರು ಮಾಡಲು ಪೂರ್ತಿ ಉತ್ತರ ಅಳಿಸಿ ಎಂದು ಹೇಳಿ.',
   changeChoice: 'ಬದಲಾಯಿಸಲು ನಿಮ್ಮ ಹೊಸ ಉತ್ತರ ಹೇಳಿ. ಅಥವಾ ಮುಂದಿನ ಪ್ರಶ್ನೆ ಎಂದು ಹೇಳಿ.',
+  examNotStarted: 'ಪರೀಕ್ಷೆ ಇನ್ನೂ ಶುರುವಾಗಿಲ್ಲ. ಅದು {when} ಶುರುವಾಗುತ್ತದೆ. ದಯವಿಟ್ಟು ಕಾಯಿರಿ.',
+  examClosed: 'ಪರೀಕ್ಷೆ ಮುಗಿದಿದೆ. ಅದು {when} ಮುಗಿಯಿತು. ದಯವಿಟ್ಟು ಮೇಲ್ವಿಚಾರಕರನ್ನು ಕೇಳಿ.',
 };
 
 const TA: Record<MsgKey, string> = {
@@ -450,6 +456,8 @@ const TA: Record<MsgKey, string> = {
   answeredAlready: 'இந்தக் கேள்விக்கு நீங்கள் ஏற்கனவே பதில் அளித்தீர்கள். இதுவரை உங்கள் பதில்:',
   continueAnswer: 'மேலும் சேர்க்க பேசுங்கள். அது உங்கள் பதிலுக்குப் பின் வரும். மீண்டும் தொடங்க முழு பதிலையும் அழி என்று சொல்லுங்கள்.',
   changeChoice: 'மாற்ற உங்கள் புதிய பதிலைச் சொல்லுங்கள். அல்லது அடுத்த கேள்வி என்று சொல்லுங்கள்.',
+  examNotStarted: 'தேர்வு இன்னும் தொடங்கவில்லை. அது {when} தொடங்கும். தயவுசெய்து காத்திருங்கள்.',
+  examClosed: 'தேர்வு முடிந்துவிட்டது. அது {when} முடிந்தது. தயவுசெய்து கண்காணிப்பாளரிடம் கேளுங்கள்.',
 };
 
 const TE: Record<MsgKey, string> = {
@@ -555,6 +563,8 @@ const TE: Record<MsgKey, string> = {
   answeredAlready: 'ఈ ప్రశ్నకు మీరు ఇప్పటికే జవాబు ఇచ్చారు. ఇప్పటివరకు మీ జవాబు:',
   continueAnswer: 'ఇంకా చేర్చడానికి మాట్లాడుతూ ఉండండి. అది మీ జవాబు తర్వాత వస్తుంది. మళ్ళీ మొదలు పెట్టడానికి మొత్తం జవాబు తొలగించు అని చెప్పండి.',
   changeChoice: 'మార్చడానికి మీ కొత్త జవాబు చెప్పండి. లేదా తదుపరి ప్రశ్న అని చెప్పండి.',
+  examNotStarted: 'పరీక్ష ఇంకా మొదలు కాలేదు. అది {when} మొదలవుతుంది. దయచేసి వేచి ఉండండి.',
+  examClosed: 'పరీక్ష ముగిసింది. అది {when} ముగిసింది. దయచేసి పర్యవేక్షకులను అడగండి.',
 };
 
 /** All message tables. Exported for tests. */

@@ -1519,3 +1519,31 @@ a.button.primary {
   font-size: var(--t-lg);
   font-weight: 700;
 }
+
+/* Finish screen: each answer part with its recording. */
+.ans-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s3, 0.75rem);
+  align-items: center;
+}
+.ans-row .ans {
+  flex: 1 1 20rem;
+}
+.ans-row audio {
+  height: 2.25rem;
+}
+.sheet .marks {
+  color: var(--muted);
+  font-weight: 500;
+  font-size: 0.9em;
+}
+.save-status:empty {
+  display: none;
+}
+@media print {
+  .ans-row audio,
+  .save-status {
+    display: none;
+  }
+}
