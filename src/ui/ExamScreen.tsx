@@ -573,10 +573,21 @@ export function ExamScreen({ session, update, onFinish }: Props) {
     const onLeave = (e: BeforeUnloadEvent) => {
       if (!done.current) e.preventDefault();
     };
+    // Browsers allow full screen only after a key press or click. Any key or click brings it back,
+    // so a blind student does not have to find the button.
+    const onGesture = () => {
+      if (!done.current && !isFullscreen()) void enterExamLock();
+    };
     document.addEventListener('fullscreenchange', onFs);
     document.addEventListener('visibilitychange', onVis);
     window.addEventListener('beforeunload', onLeave);
+    window.addEventListener('keydown', onGesture, true);
+    window.addEventListener('pointerdown', onGesture, true);
+    // Start asked for full screen a moment ago. It may have switched on before this listener was ready.
+    setOutside(!isFullscreen());
     return () => {
+      window.removeEventListener('keydown', onGesture, true);
+      window.removeEventListener('pointerdown', onGesture, true);
       document.removeEventListener('fullscreenchange', onFs);
       document.removeEventListener('visibilitychange', onVis);
       window.removeEventListener('beforeunload', onLeave);
