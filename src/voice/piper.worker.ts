@@ -5,7 +5,7 @@ import * as ort from 'onnxruntime-web';
 import createPiperPhonemize, { type PiperPhonemizeModule } from '@diffusionstudio/piper-wasm/build/piper_phonemize.js';
 import type { TtsRequest, TtsResponse } from './types';
 import { fetchCached } from './fetch-cached';
-import { audioLooksValid, phonemesToIds, splitTimed } from './tts-text';
+import { AudioCache, audioLooksValid, phonemesToIds, splitSpeech } from './tts-text';
 import { asPiperVoiceId, PIPER_VOICES, piperConfigUrl, piperModelUrl, pickSpeakerId, speakerFeed, type PiperVoice } from './piper-voices';
 
 const BASE = import.meta.env.BASE_URL;
@@ -35,6 +35,7 @@ let phonemizer: PiperPhonemizeModule | null = null;
 let onLine: ((line: string) => void) | null = null;
 let current = 0;
 let lock: Promise<unknown> = Promise.resolve();
+const cache = new AudioCache();
 
 async function startPhonemizer(): Promise<PiperPhonemizeModule> {
   // One module serves every call. "noExitRuntime" keeps it alive after callMain.
@@ -107,13 +108,20 @@ async function load(voice: PiperVoice) {
 
 async function speak(id: number, text: string, speed: number) {
   current = id;
-  for (const { text: part, pause } of splitTimed(text)) {
+  for (const { text: part, pause } of splitSpeech(text)) {
     if (current !== id) return;
+    const key = `${speed}|${part}`;
+    const hit = cache.get(key);
+    if (hit) {
+      post({ type: 'chunk', id, audio: hit.pcm, sampleRate: hit.rate, pause }, [hit.pcm.buffer]);
+      continue;
+    }
     // Run one model call at a time. ONNX sessions do not allow parallel runs.
     const job = lock.then(() => synth(part, speed));
     lock = job.catch(() => undefined);
     const { pcm, sampleRate } = await job;
     if (current !== id) return;
+    cache.set(key, pcm, sampleRate);
     post({ type: 'chunk', id, audio: pcm, sampleRate, pause }, [pcm.buffer]);
   }
   post({ type: 'done', id });

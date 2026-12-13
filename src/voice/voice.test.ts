@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { pickVoice, splitScripts } from './engine';
-import { Vad } from './recorder';
-import { cleanTranscript } from './converse';
+import { PauseWatch, Vad } from './recorder';
+import { cleanTranscript, earlyPauseMs } from './converse';
 import { defaultSttModel, modelsFor, STT_MODELS } from './types';
 import { splitAtPauses, windowSeconds } from './windows';
 
@@ -154,5 +154,45 @@ describe('pickVoice', () => {
   it('uses a male voice only when no other voice exists for the language', () => {
     expect(pickVoice([{ name: 'Rishi', lang: 'en-IN' }], 'en')?.name).toBe('Rishi');
     expect(pickVoice([{ name: 'Rishi', lang: 'en-IN' }], 'ta')).toBeUndefined();
+  });
+});
+
+describe('early speech-to-text in a pause', () => {
+  const feed = (w: PauseWatch, loud: boolean, frames: number) => {
+    const out: string[] = [];
+    for (let i = 0; i < frames; i++) {
+      const e = w.push(loud);
+      if (e) out.push(e);
+    }
+    return out;
+  };
+
+  it('snaps once after the quiet time', () => {
+    const w = new PauseWatch(20, 700);
+    expect(feed(w, true, 10)).toEqual([]);
+    expect(feed(w, false, 34)).toEqual([]);
+    expect(feed(w, false, 1)).toEqual(['snap']);
+    expect(feed(w, false, 100)).toEqual([]);
+  });
+
+  it('marks the snap out of date when sound comes after it, then snaps again', () => {
+    const w = new PauseWatch(20, 700);
+    feed(w, true, 5);
+    expect(feed(w, false, 35)).toEqual(['snap']);
+    expect(feed(w, true, 3)).toEqual(['resume']);
+    expect(feed(w, false, 35)).toEqual(['snap']);
+  });
+
+  it('a short sound before the quiet time resets the count', () => {
+    const w = new PauseWatch(20, 700);
+    feed(w, false, 30);
+    feed(w, true, 1);
+    expect(feed(w, false, 30)).toEqual([]);
+  });
+
+  it('starts at about a third of the pause, never under 400 ms', () => {
+    expect(earlyPauseMs(2000)).toBe(700);
+    expect(earlyPauseMs(1200)).toBe(420);
+    expect(earlyPauseMs(800)).toBe(400);
   });
 });

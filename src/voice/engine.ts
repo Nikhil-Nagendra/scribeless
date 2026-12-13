@@ -6,7 +6,7 @@ import { KOKORO_DEFAULT_VOICE, KOKORO_INDIAN_VOICE, type TtsEngine } from './eng
 import { piperVoiceForLang, type PiperVoiceId } from './piper-voices';
 import { spellNumbers } from '../lib/numwords';
 import { localizeLatin } from '../lib/latin';
-import { PAUSE, pauseAfter, splitText, splitTimed } from './tts-text';
+import { PAUSE, pauseAfter, splitSpeech, splitText, splitTimed } from './tts-text';
 
 
 export type Progress = { loaded: number; total: number };
@@ -86,10 +86,14 @@ export class SttClient {
     return p;
   }
 
-  /** Transcribe one take. Calls run one at a time, in order. */
-  transcribe(audio: Float32Array, lang = 'en', prompt?: string): Promise<{ text: string; ms: number; unclear?: boolean }> {
+  /**
+   * Transcribe one take. Calls run one at a time, in order. A call whose signal aborts before its
+   * turn is skipped, so an out-of-date early take never delays the real one.
+   */
+  transcribe(audio: Float32Array, lang = 'en', prompt?: string, signal?: AbortSignal): Promise<{ text: string; ms: number; unclear?: boolean }> {
     const run = () =>
       new Promise<{ text: string; ms: number; unclear?: boolean }>((resolve, reject) => {
+        if (signal?.aborted) return reject(new DOMException('Aborted', 'AbortError'));
         if (!this.model) return reject(new Error('Speech model is not loaded'));
         const id = this.nextId++;
         this.pending.set(id, { resolve, reject });
@@ -572,7 +576,7 @@ export class Speaker {
 
   private async sayMms(text: string, lang: Lang, token: number): Promise<void> {
     // Speak sentence by sentence, so the first words play soon.
-    const parts = splitTimed(text);
+    const parts = splitSpeech(text);
     const id = this.nextId++;
     this.currentId = id;
     const jobs = parts.map((p) => {

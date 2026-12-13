@@ -3,6 +3,7 @@
 import { pipeline, env } from '@huggingface/transformers';
 import { MMS_MODELS, type MmsRequest, type MmsResponse } from './types';
 import type { Lang } from '../lib/i18n';
+import { AudioCache } from './tts-text';
 
 env.allowLocalModels = false;
 if (env.backends.onnx.wasm && !import.meta.env.DEV) env.backends.onnx.wasm.wasmPaths = `${import.meta.env.BASE_URL}ort/`;
@@ -13,6 +14,7 @@ type Tts = ((text: string) => Promise<{ audio: Float32Array; sampling_rate: numb
 const HELLO: Partial<Record<Lang, string>> = { hi: 'नमस्ते', kn: 'ನಮಸ್ಕಾರ', ta: 'வணக்கம்', te: 'నమస్కారం' };
 const voices = new Map<Lang, Tts>();
 let lock: Promise<unknown> = Promise.resolve();
+const cache = new AudioCache();
 
 const post = (m: MmsResponse, t: Transferable[] = []) => ctx.postMessage(m, t);
 
@@ -60,10 +62,14 @@ async function load(lang: Lang) {
 async function speak(id: number, lang: Lang, text: string) {
   const tts = voices.get(lang);
   if (!tts) throw new Error('Voice is not loaded');
+  const key = `${lang}|${text}`;
+  const hit = cache.get(key);
+  if (hit) return void post({ type: 'audio', id, audio: hit.pcm, sampleRate: hit.rate }, [hit.pcm.buffer]);
   const job = lock.then(() => tts(text));
   lock = job.catch(() => undefined);
   const out = await job;
   const pcm = out.audio;
+  cache.set(key, pcm, out.sampling_rate);
   post({ type: 'audio', id, audio: pcm, sampleRate: out.sampling_rate }, [pcm.buffer]);
 }
 

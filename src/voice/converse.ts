@@ -57,7 +57,7 @@ export function cleanTranscript(text: string, seconds: number): string | null {
 }
 
 /** Turn one recording into the exact words. */
-export async function transcribe(rec: Recording, o: HearOptions = {}): Promise<{ text: string; ms: number; engine: string; unclear?: boolean } | null> {
+export async function transcribe(rec: Recording, o: HearOptions = {}, signal?: AbortSignal): Promise<{ text: string; ms: number; engine: string; unclear?: boolean } | null> {
   if (rec.speechSeconds < 0.2 || rec.pcm16k.length < 16000 * 0.25) return null;
   const s = live.settings;
   const t0 = performance.now();
@@ -72,7 +72,7 @@ export async function transcribe(rec: Recording, o: HearOptions = {}): Promise<{
   }
   const stt = getStt();
   const prompt = `${SCRIPT_PROMPT[s.lang]} ${o.prompt ?? ''}`.trim() || undefined;
-  const { text, ms, unclear } = await stt.transcribe(rec.pcm16k.slice(), s.lang, prompt);
+  const { text, ms, unclear } = await stt.transcribe(rec.pcm16k.slice(), s.lang, prompt, signal);
   const c = cleanTranscript(text, rec.speechSeconds);
   return c ? { text: c, ms, engine: stt.model ?? 'whisper', unclear } : null;
 }
@@ -80,6 +80,15 @@ export async function transcribe(rec: Recording, o: HearOptions = {}): Promise<{
 export type TurnState = 'idle' | 'listening' | 'hearing' | 'writing' | 'speaking' | 'manual-answer' | 'manual-command' | 'mic-off';
 
 type Waiter = { resolve: (h: Heard | null) => void; opts: HearOptions };
+type Result = { text: string; ms: number; engine: string; unclear?: boolean } | null;
+
+/** Speech-to-text of the take so far, started in a pause. Used only when nothing but silence came after it. */
+type Early = { job: Promise<Result>; ac: AbortController; stale: boolean };
+
+/** How long a pause must be before speech-to-text starts early: about a third of the pause that ends the take. */
+export function earlyPauseMs(silenceMs: number): number {
+  return Math.max(400, Math.round(silenceMs * 0.35));
+}
 
 class Turns {
   private waiter: Waiter | null = null;
@@ -204,11 +213,33 @@ class Turns {
     }
     this.onState?.('listening');
     let rec: Recording | null = null;
+    const silenceMs = w.opts.silenceMs ?? live.settings.pauseMs;
+    // Start speech-to-text in a pause, so the text is ready when the take ends.
+    // Local models only: a cloud call costs money each time.
+    let early: Early | null = null;
+    const dropEarly = () => {
+      if (!early) return;
+      early.stale = true;
+      early.ac.abort();
+      early = null;
+    };
+    const local = !usesSarvam(live.settings);
     try {
       rec = await recorder.listen({
-        silenceMs: w.opts.silenceMs ?? live.settings.pauseMs,
+        silenceMs,
         noSpeechMs: w.opts.noSpeechMs ?? 0,
         signal: ac.signal,
+        pauseMs: earlyPauseMs(silenceMs),
+        onPause: local
+          ? (snap) => {
+              dropEarly();
+              const eac = new AbortController();
+              const job = snap.then((r) => transcribe(r, w.opts, eac.signal));
+              job.catch(() => undefined);
+              early = { job, ac: eac, stale: false };
+            }
+          : undefined,
+        onResume: dropEarly,
         onSpeechStart: () => {
           earcons.heard();
           this.onState?.('hearing');
@@ -225,6 +256,8 @@ class Turns {
       }
     }
     if (this.vad === ac) this.vad = null;
+    const ready = early as Early | null;
+    if (ac.signal.aborted || this.manual || this.waiter !== w || !rec) dropEarly();
     if (ac.signal.aborted || this.manual || this.waiter !== w) return;
     if (!rec) {
       // Timed out with no speech.
@@ -232,10 +265,10 @@ class Turns {
       this.onState?.('idle');
       return w.resolve(null);
     }
-    await this.deliver(rec);
+    await this.deliver(rec, undefined, ready && !ready.stale ? ready.job : undefined);
   }
 
-  private async deliver(rec: Recording, forced?: 'answer' | 'command') {
+  private async deliver(rec: Recording, forced?: 'answer' | 'command', early?: Promise<Result>) {
     const w = this.waiter;
     if (!w) return;
     this.onState?.('writing');
@@ -245,9 +278,11 @@ class Turns {
     } catch {
       /* saving is best effort */
     }
-    let r: { text: string; ms: number; engine: string; unclear?: boolean } | null = null;
+    let r: Result = null;
     try {
-      r = await transcribe(rec, w.opts);
+      // The early text covers the same speech: only silence came after it. If it failed, transcribe the take.
+      const got = early ? await early.then((x) => ({ ok: true as const, x }), () => ({ ok: false as const, x: null })) : null;
+      r = got?.ok ? got.x : await transcribe(rec, w.opts);
     } catch (e) {
       console.warn('Speech-to-text failed', e);
       earcons.error();

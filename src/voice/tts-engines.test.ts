@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { normalizeEngine, TTS_ENGINES } from './engines';
-import { audioLooksValid, PAUSE, phonemesToIds, splitText, splitTimed } from './tts-text';
+import { AudioCache, audioLooksValid, PAUSE, phonemesToIds, quickStart, splitText, splitTimed } from './tts-text';
 import { migrateSettings } from './instance';
 
 describe('English voice choice', () => {
@@ -96,5 +96,50 @@ describe('pauses between parts', () => {
       { text: 'first take', pause: PAUSE.point },
       { text: 'second take', pause: PAUSE.word },
     ]);
+  });
+});
+
+describe('fast first sound', () => {
+  it('splits a long first part at a comma', () => {
+    const long = 'Photosynthesis is the process by which green plants, using sunlight, make their own food from water and air.';
+    const parts = quickStart(splitTimed(`${long} Next.`));
+    expect(parts[0]).toEqual({ text: 'Photosynthesis is the process by which green plants, using sunlight,', pause: PAUSE.comma });
+    expect(parts[1].text).toBe('make their own food from water and air.');
+    expect(parts[2].text).toBe('Next.');
+  });
+
+  it('keeps short parts and parts with no comma as they are', () => {
+    const short = splitTimed('Question 1. Speak your answer.');
+    expect(quickStart(short)).toEqual(short);
+    const noComma = splitTimed('a '.repeat(60).trim() + '.');
+    expect(quickStart(noComma)).toEqual(noComma);
+  });
+});
+
+describe('audio cache', () => {
+  it('returns a copy, so sending the buffer does not empty the cache', () => {
+    const c = new AudioCache();
+    const pcm = Float32Array.from([0.1, 0.2]);
+    c.set('k', pcm, 24000);
+    pcm[0] = 9;
+    const a = c.get('k')!;
+    expect(Array.from(a.pcm)).toEqual([Float32Array.from([0.1])[0], Float32Array.from([0.2])[0]]);
+    a.pcm[0] = 5;
+    expect(c.get('k')!.pcm[0]).toBeCloseTo(0.1);
+    expect(c.get('k')!.rate).toBe(24000);
+  });
+
+  it('drops the oldest entries over the size limit', () => {
+    const c = new AudioCache(64);
+    c.set('a', new Float32Array(4), 1);
+    c.set('b', new Float32Array(4), 1);
+    c.get('a');
+    c.set('c', new Float32Array(4), 1);
+    c.set('d', new Float32Array(4), 1);
+    expect(c.size).toBe(4);
+    c.set('e', new Float32Array(4), 1);
+    expect(c.get('b')).toBeUndefined();
+    expect(c.get('a')).toBeDefined();
+    expect(c.size).toBe(4);
   });
 });

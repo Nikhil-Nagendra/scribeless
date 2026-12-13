@@ -3,7 +3,7 @@
 import { KokoroTTS } from 'kokoro-js';
 import { env } from '@huggingface/transformers';
 import type { TtsRequest, TtsResponse } from './types';
-import { splitTimed } from './tts-text';
+import { AudioCache, splitSpeech } from './tts-text';
 
 // Load ONNX Runtime from this site, not from a CDN.
 env.allowLocalModels = false;
@@ -17,6 +17,7 @@ const MODEL = 'onnx-community/Kokoro-82M-v1.0-ONNX';
 let tts: KokoroTTS | null = null;
 let current = 0;
 let lock: Promise<void> = Promise.resolve();
+const cache = new AudioCache();
 
 function post(msg: TtsResponse, transfer: Transferable[] = []) {
   ctx.postMessage(msg, transfer);
@@ -67,8 +68,14 @@ async function loadModel(preferGpu: boolean) {
 async function speak(id: number, text: string, voice: string, speed: number) {
   if (!tts) throw new Error('Voice model is not loaded');
   current = id;
-  for (const { text: part, pause } of splitTimed(text)) {
+  for (const { text: part, pause } of splitSpeech(text)) {
     if (current !== id) return;
+    const key = `${voice}|${speed}|${part}`;
+    const hit = cache.get(key);
+    if (hit) {
+      post({ type: 'chunk', id, audio: hit.pcm, sampleRate: hit.rate, pause }, [hit.pcm.buffer]);
+      continue;
+    }
     // Run one model call at a time. ONNX sessions do not allow parallel runs.
     const engine = tts;
     const job = lock.then(() => engine.generate(part, { voice: voice as never, speed }));
@@ -80,6 +87,7 @@ async function speak(id: number, text: string, voice: string, speed: number) {
     let peak = 0;
     for (const v of pcm) peak = Math.max(peak, Math.abs(v));
     if (peak > 0.98) for (let i = 0; i < pcm.length; i++) pcm[i] *= 0.98 / peak;
+    cache.set(key, pcm, audio.sampling_rate);
     post({ type: 'chunk', id, audio: pcm, sampleRate: audio.sampling_rate, pause }, [pcm.buffer]);
   }
   post({ type: 'done', id });

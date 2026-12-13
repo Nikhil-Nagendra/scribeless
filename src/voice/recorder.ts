@@ -29,6 +29,48 @@ export interface ListenOptions {
   onSpeechStart?: () => void;
   /** A short sound was not speech; still listening. */
   onNoise?: () => void;
+  /**
+   * The student has been quiet for `pauseMs` but the take has not ended yet. Gets the take so far,
+   * so speech-to-text can start early. Called again after each new pause.
+   */
+  onPause?: (rec: Promise<Recording>) => void;
+  /** The student spoke again after onPause. The early take is out of date. */
+  onResume?: () => void;
+  /** Quiet time (ms) before onPause. */
+  pauseMs?: number;
+}
+
+/**
+ * Finds pauses inside a take, so speech-to-text can start before the take ends. "Loud" is any
+ * sound that the final take could keep, so an early take is used only when nothing but silence
+ * came after it. Pure, so tests can drive it.
+ */
+export class PauseWatch {
+  private quiet = 0;
+  snapped = false;
+  private frameMs: number;
+  private afterMs: number;
+  constructor(frameMs: number, afterMs: number) {
+    this.frameMs = frameMs;
+    this.afterMs = afterMs;
+  }
+  /** Feed one frame. Returns 'snap' at a new pause, 'resume' when sound comes after a snap, or null. */
+  push(loud: boolean): 'snap' | 'resume' | null {
+    if (loud) {
+      this.quiet = 0;
+      if (this.snapped) {
+        this.snapped = false;
+        return 'resume';
+      }
+      return null;
+    }
+    this.quiet++;
+    if (!this.snapped && this.quiet * this.frameMs >= this.afterMs) {
+      this.snapped = true;
+      return 'snap';
+    }
+    return null;
+  }
 }
 
 /** Simple energy voice detector with an adaptive noise floor. Pure, so tests can drive it. */
@@ -310,16 +352,10 @@ export class Recorder {
   async stop(sampleRate?: number): Promise<Recording> {
     this.active = false;
     const rate = sampleRate ?? this.ctx?.sampleRate ?? 48000;
-    const raw = new Float32Array(this.length);
-    let off = 0;
-    for (const c of this.chunks) {
-      raw.set(c, off);
-      off += c.length;
-    }
+    const chunks = this.chunks;
     this.chunks = [];
     this.length = 0;
-    const pcm = rate === TARGET_RATE ? raw : await resample(raw, rate, TARGET_RATE);
-    return recordingFrom(pcm);
+    return buildRecording(chunks, rate);
   }
 
   /**
@@ -369,6 +405,7 @@ export class Recorder {
     const PRE = Math.ceil(400 / frameMs);
     const take: Float32Array[] = [];
     const startedAt = performance.now();
+    const pauses = o.onPause ? new PauseWatch(frameMs, o.pauseMs ?? 700) : null;
     return new Promise<Recording | null>((resolve, reject) => {
       let done = false;
       const finish = async (keep: boolean, lost = false) => {
@@ -407,6 +444,13 @@ export class Recorder {
           o.onSpeechStart?.();
         }
         take.push(buf);
+        if (pauses && ev !== 'start') {
+          // Below the voice detector's own level, but loud enough that the final trim could keep it.
+          const loud = rms > Math.max(0.006, vad.floor * 2);
+          const p = pauses.push(loud);
+          if (p === 'resume') o.onResume?.();
+          else if (p === 'snap' && vad.voicedFrames * frameMs >= 200) o.onPause?.(buildRecording(take.slice(), rate));
+        }
         const secs = (take.length * 1024) / rate;
         const cut = secs >= (o.hardMaxSeconds ?? 29) || (secs >= (o.softMaxSeconds ?? 24) && vad.silentForMs >= 300);
         if (ev === 'end' || cut) {
@@ -464,6 +508,18 @@ export class Recorder {
     }
     throw new DOMException('Aborted', 'AbortError');
   }
+}
+
+/** Join raw microphone chunks and make a 16 kHz take. */
+async function buildRecording(chunks: Float32Array[], rate: number): Promise<Recording> {
+  const raw = new Float32Array(chunks.reduce((n, c) => n + c.length, 0));
+  let off = 0;
+  for (const c of chunks) {
+    raw.set(c, off);
+    off += c.length;
+  }
+  const pcm = rate === TARGET_RATE ? raw : await resample(raw, rate, TARGET_RATE);
+  return recordingFrom(pcm);
 }
 
 async function resample(input: Float32Array, from: number, to: number): Promise<Float32Array> {
