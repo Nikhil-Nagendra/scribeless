@@ -6,7 +6,6 @@ import { loadSelectedExam, saveSelectedExam } from './exam/selected';
 import { ExamScreen } from './ui/ExamScreen';
 import { Finish } from './ui/Finish';
 import { RulesHelp } from './ui/RulesHelp';
-import { ui } from './lib/ui-text';
 import { OfflineStatus } from './ui/OfflineStatus';
 import { Talk } from './ui/Talk';
 import { loadVoices } from './voice/loader';
@@ -30,7 +29,6 @@ export default function App() {
   const [phase, setPhase] = useState<'setup' | 'talk' | 'exam' | 'finish'>('setup');
   const [pending, setPending] = useState<{ exam: Exam; student: Session['student'] } | null>(null);
   const [live, setLive] = useState('');
-  const [showRules, setShowRules] = useState(false);
   const [updated, setUpdated] = useState(false);
   voiceLive.settings = settings;
 
@@ -141,16 +139,8 @@ export default function App() {
             ) : (
               <Home settings={settings} exam={exam} onStart={start} hasSaved={!!session} />
             )}
-            {IS_ADMIN && (
-              <>
-                <p className="center">
-                  <button className="link" onClick={() => setShowRules((v) => !v)} aria-expanded={showRules}>
-                    {ui(settings.lang, showRules ? 'hideRules' : 'showRules')}
-                  </button>
-                </p>
-                {showRules && <RulesHelp lang={settings.lang} />}
-              </>
-            )}
+            {/* Admin: the voice commands and maths rules, in the student's language, always shown. */}
+            {IS_ADMIN && <RulesHelp lang={settings.lang} />}
           </>
         )}
         {phase === 'talk' && pending && <Talk exam={pending.exam} settings={settings} onSettings={setSettings} student={pending.student} onDone={beginExam} />}

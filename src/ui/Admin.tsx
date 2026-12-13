@@ -3,15 +3,16 @@
 import { useEffect, useId, useState, type CSSProperties, type ReactNode } from 'react';
 import { SAMPLE_EXAMS } from '../exam/sample';
 import { parseExam, type Exam } from '../exam/types';
-import { LANGS, langInfo, t, type Lang } from '../lib/i18n';
+import { LANGS, langInfo, type Lang } from '../lib/i18n';
 import { modelsFor } from '../voice/types';
-import { KOKORO_VOICES, hasWebGpu, speaker, sttModelFor, type Settings } from '../voice/instance';
+import { KOKORO_VOICES, hasWebGpu, sttModelFor, type Settings } from '../voice/instance';
 import { TTS_ENGINES } from '../voice/engines';
 import { piperHint } from '../voice/piper-voices';
 import { checkSarvamKey, SARVAM_SPEAKERS, type KeyCheck, type SarvamSpeaker } from '../voice/sarvam';
 import type { Progress } from '../voice/engine';
 import { LoadCard } from './LoadCard';
 import { MicPanel } from './MicPanel';
+import { SpeakerTest } from './SpeakerTest';
 import { usePreload } from './usePreload';
 
 interface Props {
@@ -21,6 +22,7 @@ interface Props {
   onExam: (e: Exam) => void;
 }
 
+const cap = (v: string) => v[0].toUpperCase() + v.slice(1);
 const pct = (p: Progress | null) => (p && p.total ? Math.min(100, Math.round((p.loaded / p.total) * 100)) : 0);
 const mb = (n: number) => `${(n / 1e6).toFixed(0)} MB`;
 
@@ -105,6 +107,12 @@ export function Admin({ settings, onSettings, exam, onExam }: Props) {
   const models = modelsFor(settings.lang);
   const info = models.find((m) => m.id === model);
   const langName = langInfo(settings.lang).name;
+  const INDIC_NAME: Record<Settings['indicVoice'], string> = { auto: 'the automatic voice', mms: 'MMS-TTS', piper: 'Piper', system: 'the system voice' };
+  const voiceName = keyOk
+    ? `the Sarvam voice ${cap(settings.sarvamSpeaker)}`
+    : settings.lang === 'en'
+      ? (TTS_ENGINES.find((o) => o.id === settings.ttsEngine)?.label ?? 'the English voice')
+      : INDIC_NAME[settings.indicVoice];
   const keyText: Record<KeyCheck | 'checking', string> = {
     checking: 'Checking the key…',
     ok: 'The key works.',
@@ -165,16 +173,13 @@ export function Admin({ settings, onSettings, exam, onExam }: Props) {
               </select>
             </label>
           </div>
-          <details className="info more">
-            <summary>Load a teacher's exam file instead</summary>
-            <label className="field file">
-              <span className="flabel">Exam file (JSON)</span>
-              <input type="file" accept="application/json,.json" onChange={(e) => onFile(e.target.files?.[0])} />
-            </label>
-            <p className="hint">
-              Question types: written (with spoken maths), multiple choice, true/false. See the <a href={`${import.meta.env.BASE_URL}sample-exam.json`}>example file</a>.
-            </p>
-          </details>
+          <label className="field file">
+            <span className="flabel">Or load a teacher's exam file (JSON)</span>
+            <input type="file" accept="application/json,.json" onChange={(e) => onFile(e.target.files?.[0])} aria-describedby="file-h" />
+          </label>
+          <p className="hint" id="file-h">
+            Question types: written (with spoken maths), multiple choice, true/false. See the <a href={`${import.meta.env.BASE_URL}sample-exam.json`}>example file</a>.
+          </p>
           {examError && (
             <p role="alert" className="error">
               {examError}
@@ -217,26 +222,16 @@ export function Admin({ settings, onSettings, exam, onExam }: Props) {
               </p>
               {keyOk && (
                 <>
-                  <div className="row">
-                    <label className="field">
-                      <span className="flabel">Sarvam voice</span>
-                      <select value={settings.sarvamSpeaker} onChange={(e) => set('sarvamSpeaker', e.target.value as SarvamSpeaker)}>
-                        {SARVAM_SPEAKERS.map((v) => (
-                          <option key={v} value={v}>
-                            {v[0].toUpperCase() + v.slice(1)}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                    <div className="field">
-                      <span className="flabel" aria-hidden="true">
-                        &nbsp;
-                      </span>
-                      <button type="button" onClick={() => void speaker.say(t(settings.lang, 'welcome'))}>
-                        Play a sample
-                      </button>
-                    </div>
-                  </div>
+                  <label className="field">
+                    <span className="flabel">Sarvam voice</span>
+                    <select value={settings.sarvamSpeaker} onChange={(e) => set('sarvamSpeaker', e.target.value as SarvamSpeaker)}>
+                      {SARVAM_SPEAKERS.map((v) => (
+                        <option key={v} value={v}>
+                          {cap(v)}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
                   <p className="hint">Sarvam listens and speaks in the student's language. If Sarvam fails, the app uses its own models.</p>
                 </>
               )}
@@ -244,8 +239,8 @@ export function Admin({ settings, onSettings, exam, onExam }: Props) {
           )}
 
           {!sarvam && (
-            <details className="info more">
-              <summary>Change the models and voices</summary>
+            <div className="group" role="group" aria-labelledby="models-h">
+              <h3 id="models-h">Models and voices</h3>
               <label className="field">
                 <span className="flabel">Listening model for {langName}</span>
                 <select value={model} onChange={(e) => set('sttModels', { ...settings.sttModels, [settings.lang]: e.target.value })} aria-describedby="stt-h">
@@ -307,15 +302,24 @@ export function Admin({ settings, onSettings, exam, onExam }: Props) {
                   onChange={(v) => set('preferGpu', v)}
                 />
               </div>
-            </details>
+            </div>
           )}
         </section>
 
-        <details className="card setup-adv">
-          <summary>
-            <h2>More settings</h2>
-            <span className="chev" aria-hidden="true" />
-          </summary>
+        <section aria-labelledby="io" className="card">
+          <h2 id="io">
+            <span className="num" aria-hidden="true">3</span>
+            <span className="sr-only">3. </span>Microphone and speaker
+          </h2>
+          <MicPanel micId={settings.micId} onMic={(v) => set('micId', v)} />
+          <SpeakerTest lang={settings.lang} voiceName={voiceName} />
+        </section>
+
+        <section aria-labelledby="conv" className="card">
+          <h2 id="conv">
+            <span className="num" aria-hidden="true">4</span>
+            <span className="sr-only">4. </span>Conversation
+          </h2>
           <Slider
             label="Speech rate"
             value={settings.rate}
@@ -340,8 +344,7 @@ export function Admin({ settings, onSettings, exam, onExam }: Props) {
             <Toggle label="Read back each part" checked={settings.readBackEach} onChange={(v) => set('readBackEach', v)} />
             <Toggle label="Large text" checked={settings.largeText} onChange={(v) => set('largeText', v)} />
           </div>
-          <MicPanel micId={settings.micId} onMic={(v) => set('micId', v)} />
-        </details>
+        </section>
 
         <section aria-labelledby="go" className="card start">
           <h2 id="go" className="sr-only">
