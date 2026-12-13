@@ -1,9 +1,9 @@
 // Student page. Only the name and the roll number. Enter starts: the next screen says the exam details,
 // then the exam begins. The paper, the language and the voices are chosen on the admin page (/admin).
-import { useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import type { Exam } from '../exam/types';
 import { live, recorder, speaker, type Settings } from '../voice/instance';
-import { enterExamLock } from './fullscreen';
+import { enterExamLock, isFullscreen } from './fullscreen';
 import { usePreload } from './usePreload';
 import { t } from '../lib/i18n';
 import { fmtWhen, loadSchedule, scheduleState } from '../exam/schedule';
@@ -23,6 +23,14 @@ export function Home({ settings, exam, onStart, hasSaved }: Props) {
   const nameRef = useRef<HTMLInputElement>(null);
   const rollRef = useRef<HTMLInputElement>(null);
   usePreload(settings);
+  // Ask for the microphone as soon as the page opens. Chrome leaves full screen to show its
+  // microphone prompt, so the prompt must come before Start, not after it.
+  useEffect(() => {
+    navigator.mediaDevices
+      ?.getUserMedia({ audio: true })
+      .then((st) => st.getTracks().forEach((tr) => tr.stop()))
+      .catch(() => undefined);
+  }, []);
   const [closed, setClosed] = useState('');
 
   /** The admin's schedule. Outside it, say why and do not start. */
@@ -50,7 +58,13 @@ export function Home({ settings, exam, onStart, hasSaved }: Props) {
     void enterExamLock();
     live.settings = settings;
     speaker.lang = settings.lang;
-    recorder.init().catch(() => undefined);
+    // If a prompt still pushed the page out of full screen, try again while the key press still counts.
+    recorder
+      .init()
+      .then(() => {
+        if (!isFullscreen()) void enterExamLock();
+      })
+      .catch(() => undefined);
     onStart(exam, { name: name.trim(), candidate: candidate.trim() });
   }
 
