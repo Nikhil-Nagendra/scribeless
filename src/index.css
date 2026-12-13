@@ -1520,6 +1520,12 @@ a.button.primary {
   font-weight: 700;
 }
 
+/* Typed answer box: students who prefer the keyboard for long answers. */
+.typebox { margin-top: 1rem; display: grid; gap: 0.4rem; }
+.typebox label { font-weight: 600; }
+.typebox textarea { width: 100%; font: inherit; font-size: 1.15rem; padding: 0.6rem 0.75rem; border: 2px solid currentColor; border-radius: 8px; resize: vertical; }
+.typebox textarea:focus { outline: 3px solid #f08a24; outline-offset: 2px; }
+
 /* Finish screen: each answer part with its recording. */
 .ans-row {
   display: flex;
@@ -1547,3 +1553,10 @@ a.button.primary {
     display: none;
   }
 }
+
+/* MCQ and true/false: a click chooses (fallback for a helper when voice or audio fails). */
+.options .optbtn { all: unset; display: block; width: 100%; cursor: pointer; padding: 0.15rem 0.4rem; border-radius: 6px; }
+.options .optbtn:hover, .options .optbtn:focus-visible { background: rgba(240, 138, 36, 0.15); outline: 2px solid #f08a24; }
+.tfbtns { display: flex; gap: 0.75rem; margin-top: 0.75rem; }
+.tfbtns button { font: inherit; font-size: 1.1rem; padding: 0.5rem 1.4rem; border-radius: 8px; cursor: pointer; text-transform: capitalize; }
+.tfbtns button.chosen { outline: 3px solid #f08a24; }

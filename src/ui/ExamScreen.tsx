@@ -1,8 +1,8 @@
 // Hands-free exam. The app reads the question, then listens.
 // Each thing the student says is either a command ("next question") or part of the answer.
 // A take is a command only when the whole take is a command phrase. Everything else is written, word for word.
-import { useEffect, useRef, useState } from 'react';
-import { formatTranscript } from '../lib/math';
+import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
+import { escapeLatexText, formatTranscript } from '../lib/math';
 import { speakPieces, speakQuestion } from './speech';
 import { matchCommand, type CommandMatch } from '../lib/commands';
 import { matchChoice, matchTrueFalse, optionLetter } from '../lib/options';
@@ -101,10 +101,11 @@ export function ExamScreen({ session, update, onFinish }: Props) {
       if (!d.length) out += `\n${T('mcqPrompt')}`;
     } else if (kind === 'truefalse') {
       if (!d.length) out += `\n${T('tfPrompt')}`;
-    } else if (!d.length) out += `\n${T('speakAnswer')}`;
+    } else if (!d.length) out += `\n${T('speakAnswer')} ${T('keyboardOn')}`;
     if (d.length) {
       out += `\n${T('answeredAlready')}\n${d.map((p) => speakPieces(p.pieces)).join('\n')}`;
       out += `\n${T(kind === 'mcq' || kind === 'truefalse' ? 'changeChoice' : 'continueAnswer')}`;
+      if (kind !== 'mcq' && kind !== 'truefalse') out += ` ${T('keyboardOn')}`;
     }
     return out;
   };
@@ -128,8 +129,11 @@ export function ExamScreen({ session, update, onFinish }: Props) {
   /** Hear a yes or no. Returns null after two tries with no clear answer. */
   const hearYesNo = async (prompt: string): Promise<boolean | null> => {
     for (let i = 0; i < 2; i++) {
+      // A click (another question, a button) asked for something else. Stop asking.
+      if (pending.current) return null;
       await say(prompt);
       const h = await turns.hear({ silenceMs: 1200 });
+      if (pending.current) return null;
       if (!h?.text) continue;
       log({ who: 'you', text: h.text });
       const c = matchCommand(h.text)?.command;
@@ -260,6 +264,8 @@ export function ExamScreen({ session, update, onFinish }: Props) {
   const playAudio = async () => {
     const last = doneParts().at(-1);
     if (!last) return say(T('noAnswerYet'));
+    // A typed part has no recording.
+    if (!last.audioKey) return say(`${T('wrote')} ${speakPieces(last.pieces)}`);
     const blob = await getAudio(last.audioKey);
     if (!blob) return;
     speaker.stop();
@@ -357,8 +363,10 @@ export function ExamScreen({ session, update, onFinish }: Props) {
    */
   const confirmNext = async (): Promise<void> => {
     for (let i = 0; i < 2; i++) {
+      if (pending.current) return;
       await say(T('confirmNext'));
       const h = await turns.hear({ silenceMs: 1500 });
+      if (pending.current) return;
       if (!h?.text) continue;
       log({ who: 'you', text: h.text });
       const c = matchCommand(h.text)?.command;
@@ -369,7 +377,7 @@ export function ExamScreen({ session, update, onFinish }: Props) {
       if (c === 'no') return say(T('sayAgain'));
       return handle(h);
     }
-    await say(T('stayHere'));
+    if (!pending.current) await say(T('stayHere'));
   };
 
   /**
@@ -402,6 +410,8 @@ export function ExamScreen({ session, update, onFinish }: Props) {
       if (cmd && (cmd.command === 'resume' || cmd.command === 'start')) return runCommand(cmd);
       return;
     }
+    // The student is typing. The microphone may hear the keys: only commands count until they press Enter.
+    if (draftRef.current.trim() && !cmd && h.forced !== 'answer') return;
     // A take that is only "full stop" or "comma" goes on the end of the answer, before commands ("stop").
     const kindNow = questionKind(cur());
     const mark = forcedCmd || sref.current.mode === 'math' || kindNow === 'mcq' || kindNow === 'truefalse' ? null : onlySpokenMark(h.text);
@@ -418,20 +428,12 @@ export function ExamScreen({ session, update, onFinish }: Props) {
       const c = matchChoice(h.text, q.options, q.spokenOptions);
       if (!c) return say(`${T('notUnderstood')} ${T('mcqPrompt')}`);
       if ('ambiguous' in c) return say(T('mcqPrompt'));
-      const i = c.index;
-      const label = `(${optionLetter(i)}) ${q.options[i]}`;
-      savePart(h, { raw: h.text, pieces: [{ kind: 'text', text: label }], plain: label, latex: label, warnings: [] }, true);
-      await say(T('chose', { letter: optionLetter(i), option: q.spokenOptions?.[i] ?? speakQuestion(q.options[i]) }));
-      return confirmNext();
+      return choose(c.index, h);
     }
     if (kind === 'truefalse') {
       const v = matchTrueFalse(h.text);
       if (v === null) return say(`${T('notUnderstood')} ${T('tfPrompt')}`);
-      const word = T(v ? 'trueWord' : 'falseWord');
-      const label = v ? 'True' : 'False';
-      savePart(h, { raw: h.text, pieces: [{ kind: 'text', text: label }], plain: label, latex: label, warnings: [] }, true);
-      await say(T('choseTF', { value: word }));
-      return confirmNext();
+      return chooseTF(v, h);
     }
     const f = formatTranscript(h.text, sref.current.mode);
     // "end math" at the end of a maths-mode take closes maths. The next take is text again.
@@ -441,6 +443,73 @@ export function ExamScreen({ session, update, onFinish }: Props) {
     savePart(h, { raw: h.text, pieces: f.pieces, plain: f.plain, latex: f.latex, warnings: f.warnings });
     if (live.settings.readBackEach) await say(`${T('wrote')} ${speakPieces(f.pieces)}`);
     else earcons.saved();
+  };
+
+  /** Save a choice. From speech (h), or a click when there is no take (fallback for a helper). */
+  const saveChoice = (label: string, h?: Heard) => {
+    if (h) return void savePart(h, { raw: h.text, pieces: [{ kind: 'text', text: label }], plain: label, latex: label, warnings: [] }, true);
+    const qid = cur().id;
+    const part: Part = { id: uid(), at: Date.now(), mode: 'text', status: 'done', raw: label, pieces: [{ kind: 'text', text: label }], plain: label, latex: label, warnings: [], audioKey: '', seconds: 0, sttMs: 0, model: 'click' };
+    mutate((x) => {
+      const old = x.answers[qid] ?? [];
+      return {
+        ...x,
+        answers: { ...x.answers, [qid]: [part] },
+        removed: old.length ? { ...x.removed, [qid]: [...(x.removed[qid] ?? []), ...old] } : x.removed,
+        log: [...x.log, { t: Date.now(), action: 'write', q: qid, detail: `clicked: ${label}` }],
+      };
+    });
+  };
+  const choose = async (i: number, h?: Heard) => {
+    const q = cur();
+    if (!q.options?.[i]) return;
+    saveChoice(`(${optionLetter(i)}) ${q.options[i]}`, h);
+    await say(T('chose', { letter: optionLetter(i), option: q.spokenOptions?.[i] ?? speakQuestion(q.options[i]) }));
+    return confirmNext();
+  };
+  const chooseTF = async (v: boolean, h?: Heard) => {
+    saveChoice(v ? 'True' : 'False', h);
+    await say(T('choseTF', { value: T(v ? 'trueWord' : 'falseWord') }));
+    return confirmNext();
+  };
+
+  /** A typed answer (Enter in the answer box). Save it as a part, then read it back. */
+  const addTyped = async (text: string) => {
+    const qid = cur().id;
+    const part: Part = {
+      id: uid(),
+      at: Date.now(),
+      mode: 'text',
+      status: 'done',
+      raw: text,
+      pieces: [{ kind: 'text', text }],
+      plain: text,
+      latex: escapeLatexText(text),
+      warnings: [],
+      audioKey: '',
+      seconds: 0,
+      sttMs: 0,
+      model: 'keyboard',
+    };
+    mutate((x) => ({
+      ...x,
+      answers: { ...x.answers, [qid]: [...(x.answers[qid] ?? []), part] },
+      log: [...x.log, { t: Date.now(), action: 'write', q: qid, detail: `typed: ${text}` }],
+    }));
+    log({ who: 'you', text });
+    earcons.saved();
+    await say(`${T('wrote')} ${text}`);
+  };
+  const [draft, setDraft] = useState('');
+  const draftRef = useRef('');
+  const onTypeKey = (e: ReactKeyboardEvent<HTMLTextAreaElement>) => {
+    if (e.key !== 'Enter' || e.shiftKey || e.nativeEvent.isComposing) return;
+    e.preventDefault();
+    const text = draft.trim();
+    if (!text) return;
+    setDraft('');
+    draftRef.current = '';
+    interrupt(() => addTyped(text));
   };
 
   /** Forget the take in progress (it was written, or it was a command or noise). */
@@ -691,11 +760,21 @@ export function ExamScreen({ session, update, onFinish }: Props) {
             {kind === 'mcq' && q.options && (
               <ol className="options" type="A">
                 {q.options.map((o, i) => (
-                  <li key={i} className={parts.some((p) => p.plain.startsWith(`(${optionLetter(i)})`)) ? 'chosen' : ''} dangerouslySetInnerHTML={{ __html: renderQuestionHtml(o) }} />
+                  <li key={i} className={parts.some((p) => p.plain.startsWith(`(${optionLetter(i)})`)) ? 'chosen' : ''}>
+                    <button type="button" className="optbtn" onClick={() => interrupt(() => choose(i))} dangerouslySetInnerHTML={{ __html: renderQuestionHtml(o) }} />
+                  </li>
                 ))}
               </ol>
             )}
-            {kind === 'truefalse' && <p className="hint">Say “true” or “false”.</p>}
+            {kind === 'truefalse' && (
+              <div className="tfbtns">
+                {[true, false].map((v) => (
+                  <button type="button" key={String(v)} className={parts.some((p) => p.plain === (v ? 'True' : 'False')) ? 'chosen' : ''} onClick={() => interrupt(() => chooseTF(v))}>
+                    {T(v ? 'trueWord' : 'falseWord')}
+                  </button>
+                ))}
+              </div>
+            )}
           </section>
 
           <StatusLight state={paused ? 'idle' : state} level={level} lang={L()} />
@@ -732,6 +811,16 @@ export function ExamScreen({ session, update, onFinish }: Props) {
                 </li>
               ))}
             </ol>
+            {kind !== 'mcq' && kind !== 'truefalse' && (
+              <div className="typebox">
+                <label htmlFor="typed">{ui(L(), 'typeAnswer')}</label>
+                <textarea id="typed" rows={3} value={draft} onChange={(e) => {
+                    draftRef.current = e.target.value;
+                    setDraft(e.target.value);
+                  }} onKeyDown={onTypeKey} aria-describedby="typed-hint" spellCheck={false} />
+                <p id="typed-hint" className="hint">{ui(L(), 'typeHint')}</p>
+              </div>
+            )}
           </section>
         </div>
         <aside>
