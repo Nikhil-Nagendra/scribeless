@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { recorder } from '../voice/instance';
 import { micProblem } from '../voice/recorder';
+import { saveTestRun } from '../store/exam-folder';
 import { MicCheck, PROBLEM_TEXT, VERDICT_TEXT, micChoices, micLabel, type MicVerdict } from '../voice/miccheck';
 import './mic.css';
 
@@ -65,6 +66,8 @@ export function MicPanel({ micId, onMic }: Props) {
     const using = recorder.usingFallback ? ' The chosen microphone is not plugged in, so the system default is used.' : '';
     setStatus(`Say something now, for example a full sentence. Listening for ${TEST_MS / 1000} seconds.${using}`);
     const check = new MicCheck();
+    // Record the test too, so it is kept with the test log.
+    await recorder.start().catch(() => undefined);
     let shown = 0;
     const untap = recorder.tap((rms, peak) => {
       check.push(rms, peak);
@@ -84,11 +87,15 @@ export function MicPanel({ micId, onMic }: Props) {
     });
     stopRef.current = null;
     untap();
+    const rec = await recorder.stop().catch(() => null);
     setLevel(0);
     setTesting(false);
     const v = check.verdict();
     setVerdict(v);
-    setStatus(`${VERDICT_TEXT[v]}${recorder.label ? ` Microphone: ${recorder.label}.` : ''}${using}`);
+    const text = `${VERDICT_TEXT[v]}${recorder.label ? ` Microphone: ${recorder.label}.` : ''}${using}`;
+    setStatus(text);
+    const saved = await saveTestRun('microphone', { result: v, message: text, microphone: recorder.label || null, fallback: recorder.usingFallback, seconds: rec?.seconds ?? 0 }, rec?.wav);
+    if (saved) setStatus(`${text} Saved in "${saved}".`);
   }
 
   const known = !micId || devices.some((d) => d.deviceId === micId);

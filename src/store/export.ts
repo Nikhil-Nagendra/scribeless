@@ -157,10 +157,12 @@ export function printSheet(s: Session) {
   document.body.appendChild(f);
 }
 
-export function toAudit(s: Session): string {
+/** audio: part id -> file path in the exam folder. */
+export function toAudit(s: Session, audio: Record<string, string> = {}): string {
   return JSON.stringify(
     {
       app: 'Scribeless',
+      runId: s.runId ?? null,
       exam: { id: s.exam.id, title: s.exam.title },
       student: s.student,
       startedAt: fmtTime(s.startedAt),
@@ -168,10 +170,10 @@ export function toAudit(s: Session): string {
       answers: Object.fromEntries(
         Object.entries(s.answers).map(([q, parts]) => [
           q,
-          parts.map((p) => ({ at: fmtTime(p.at), mode: p.mode, status: p.status, transcript: p.raw, latex: p.latex, model: p.model, seconds: p.seconds, warnings: p.warnings })),
+          parts.map((p) => ({ id: p.id, at: fmtTime(p.at), mode: p.mode, status: p.status, transcript: p.raw, latex: p.latex, model: p.model, seconds: p.seconds, warnings: p.warnings, audio: audio[p.id] ?? null })),
         ]),
       ),
-      removedParts: s.removed,
+      removedParts: Object.fromEntries(Object.entries(s.removed ?? {}).map(([q, parts]) => [q, parts.map((p) => ({ ...p, audio: audio[p.id] ?? null }))])),
       log: s.log.map((l) => ({ ...l, t: fmtTime(l.t) })),
     },
     null,

@@ -11,6 +11,7 @@ import { Talk } from './ui/Talk';
 import { loadVoices } from './voice/loader';
 import { live as voiceLive, loadSettings, saveSettings, speaker, getStt, sttModelFor, usesSarvam, type Settings } from './voice/instance';
 import { clearAudio, loadSession, newSession, saveSession, type Session } from './store/session';
+import { syncExamFolder } from './store/exam-folder';
 import type { Exam } from './exam/types';
 import { UPDATE_EVENT } from './pwa/offline';
 import { t } from './lib/i18n';
@@ -38,7 +39,11 @@ export default function App() {
     window.addEventListener(UPDATE_EVENT, on);
     return () => window.removeEventListener(UPDATE_EVENT, on);
   }, []);
-  useEffect(() => saveSession(session), [session]);
+  useEffect(() => {
+    saveSession(session);
+    // Keep the run's folder (audit log and recordings) up to date while the exam runs.
+    if (session) syncExamFolder(session);
+  }, [session]);
   useEffect(() => {
     document.documentElement.classList.toggle('large', settings.largeText);
     speaker.engine = settings.ttsEngine;

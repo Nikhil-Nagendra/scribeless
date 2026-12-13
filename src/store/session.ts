@@ -28,6 +28,8 @@ export interface LogEntry {
 
 export interface Session {
   version: 1;
+  /** One id per run. The run's folder, audit log and audio all carry it. */
+  runId?: string;
   exam: Exam;
   student: { name: string; candidate: string };
   startedAt: number;
@@ -53,6 +55,14 @@ export interface PendingTake {
 
 const KEY = 'scribeless.session.v1';
 
+/** A short id for one run: date, time and 6 random letters. Pure apart from the clock and random. */
+export function newRunId(now = Date.now(), prefix = 'run'): string {
+  const d = new Date(now);
+  const p = (n: number) => String(n).padStart(2, '0');
+  const rand = Array.from(crypto.getRandomValues(new Uint8Array(6)), (b) => 'abcdefghjkmnpqrstuvwxyz23456789'[b % 31]).join('');
+  return `${prefix}-${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}-${rand}`;
+}
+
 export function newSession(exam: Exam, student: Session['student']): Session {
   const answers: Record<string, Part[]> = {};
   const removed: Record<string, Part[]> = {};
@@ -60,16 +70,18 @@ export function newSession(exam: Exam, student: Session['student']): Session {
     answers[q.id] = [];
     removed[q.id] = [];
   }
+  const now = Date.now();
   return {
     version: 1,
+    runId: newRunId(now),
     exam,
     student,
-    startedAt: Date.now(),
+    startedAt: now,
     current: 0,
     mode: 'text',
     answers,
     removed,
-    log: [{ t: Date.now(), action: 'start' }],
+    log: [{ t: now, action: 'start' }],
   };
 }
 
@@ -99,6 +111,8 @@ export function loadSession(): Session | null {
  * so mark it. Keep `pending`: its audio can be written again. Pure; tested.
  */
 export function reviveSession(s: Session): Session {
+  // A session from before run ids: give it one, from its start time.
+  s.runId ??= newRunId(s.startedAt);
   for (const parts of Object.values(s.answers)) {
     for (const p of parts) if (p.status === 'writing') p.status = 'error';
   }

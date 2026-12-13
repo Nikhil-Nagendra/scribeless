@@ -3,6 +3,7 @@
 import { useEffect, useId, useState } from 'react';
 import { t, langInfo, type Lang } from '../lib/i18n';
 import { earcons, speaker } from '../voice/instance';
+import { saveTestRun } from '../store/exam-folder';
 
 export function SpeakerTest({ lang, voiceName }: { lang: Lang; voiceName: string }) {
   const id = useId();
@@ -22,9 +23,14 @@ export function SpeakerTest({ lang, voiceName }: { lang: Lang; voiceName: string
       await speaker.say(t(lang, 'welcome'));
       await new Promise((r) => setTimeout(r, 300));
       earcons.listening();
-      setStatus('Done. You should have heard the voice, then a high "ting" (the sound that means "speak now"). If not, check the volume and the speaker.');
+      const msg = 'Done. You should have heard the voice, then a high "ting" (the sound that means "speak now"). If not, check the volume and the speaker.';
+      setStatus(msg);
+      const saved = await saveTestRun('speaker', { result: 'played', language: lang, voice: voiceName, text: t(lang, 'welcome') });
+      if (saved) setStatus(`${msg} Saved in "${saved}".`);
     } catch (e) {
-      setStatus(`The speaker test failed: ${(e as Error).message || e}`);
+      const msg = `The speaker test failed: ${(e as Error).message || e}`;
+      setStatus(msg);
+      void saveTestRun('speaker', { result: 'failed', language: lang, voice: voiceName, error: String((e as Error).message || e) });
     } finally {
       setPlaying(false);
     }
