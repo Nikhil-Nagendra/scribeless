@@ -305,7 +305,7 @@ export function ExamScreen({ session, update, onFinish }: Props) {
       case 'math-mode': return setMode('math');
       case 'text-mode': return setMode('text');
       case 'time': return say(timeMsg());
-      case 'help': return say(T('help'));
+      case 'help': return say(live.settings.ctrlCommands ? `${T('ctrlCommands')} ${T('help')}` : T('help'));
       case 'play-audio': return playAudio();
       case 'finish': return askFinish();
       case 'start':

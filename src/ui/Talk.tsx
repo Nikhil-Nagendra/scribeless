@@ -61,6 +61,8 @@ export function Talk({ exam, settings, onSettings, student, onDone }: Props) {
       await sayK('welcome');
       // Say the exam details while the voice loads. Then go straight to question 1; the exam screen starts the timer.
       await sayK('examDetails', { title: exam.title, n: exam.questions.length, min: exam.durationMinutes });
+      // The admin chose "commands only with Ctrl": tell the student how to give a command.
+      if (live.settings.ctrlCommands) await sayK('ctrlCommands');
       if (!alive) return;
       // With Sarvam there is no big download, so do not say "loading".
       if (!done && !usesSarvam(live.settings)) {

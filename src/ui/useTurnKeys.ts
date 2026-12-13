@@ -1,10 +1,10 @@
 import { useEffect, useRef } from 'react';
 import { turns } from '../voice/converse';
-import { speaker } from '../voice/instance';
+import { live, speaker } from '../voice/instance';
 
 /**
  * Optional keys. The app works with voice alone. Keys help in a noisy room:
- * hold Space = this take is an answer; hold Ctrl = this take is a command.
+ * hold Space = this take is an answer; hold Ctrl = this take is a command (when the admin allows it).
  * Escape stops the voice. onKey gets other keys (return true when handled).
  */
 export function useTurnKeys(onKey?: (e: KeyboardEvent) => boolean | void) {
@@ -15,7 +15,8 @@ export function useTurnKeys(onKey?: (e: KeyboardEvent) => boolean | void) {
       t instanceof HTMLElement && (t.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT', 'BUTTON'].includes(t.tagName));
     const down = (e: KeyboardEvent) => {
       if (e.key === 'Control') {
-        if (!e.repeat && !e.altKey && !e.metaKey && !e.shiftKey) void turns.keyDown('command');
+        // Ctrl interrupts the voice and listens for a command, if the admin turned it on.
+        if (live.settings.ctrlCommands && !e.repeat && !e.altKey && !e.metaKey && !e.shiftKey) void turns.keyDown('command');
         return;
       }
       if (e.ctrlKey || e.metaKey || e.altKey) {

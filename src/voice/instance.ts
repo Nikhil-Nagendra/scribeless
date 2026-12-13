@@ -47,6 +47,8 @@ export interface Settings {
   /** Silence (ms) that ends an answer. Longer gives more time to think. */
   pauseMs: number;
   readBackEach: boolean;
+  /** Hold Ctrl for a command: stops the voice and listens for a command. Hands-free commands work either way. */
+  ctrlCommands: boolean;
   largeText: boolean;
   /** Microphone the helper chose (deviceId). Empty = the system default. */
   micId: string;
@@ -82,6 +84,7 @@ export function defaultSettings(): Settings {
     rate: 1,
     pauseMs: 2000,
     readBackEach: true,
+    ctrlCommands: true,
     largeText: false,
     micId: '',
   };

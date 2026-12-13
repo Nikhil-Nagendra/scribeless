@@ -343,6 +343,12 @@ export function Admin({ settings, onSettings, exam, onExam }: Props) {
           />
           <div className="toggles">
             <Toggle label="Read back each part" checked={settings.readBackEach} onChange={(v) => set('readBackEach', v)} />
+            <Toggle
+              label="Use the Ctrl key for commands"
+              hint="Holding Ctrl stops the voice at once and listens for a command; the student lets go when done. Good for interrupting. Spoken commands without Ctrl still work as before."
+              checked={settings.ctrlCommands}
+              onChange={(v) => set('ctrlCommands', v)}
+            />
             <Toggle label="Large text" checked={settings.largeText} onChange={(v) => set('largeText', v)} />
           </div>
         </section>
