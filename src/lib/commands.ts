@@ -12,6 +12,7 @@ export type Command =
   | 'read-answer'
   | 'read-last'
   | 'read-question'
+  | 'repeat'
   | 'next'
   | 'previous'
   | 'goto'
@@ -297,13 +298,13 @@ const R = (src: string) => new RegExp(`^(?:${src})$`);
 const READ = '(?:read|repeat|say|tell)';
 
 const GOTO_PATTERNS = [
-  R('(?:(?:go|goto|jump|open|move|take me)(?: to)? )?question (?:number )?(\\S+)(?: go| open)?'),
+  R('(?:(?:go|goto|jump|open|move|take me|switch|show me|show)(?: to)? )?question (?:number )?(\\S+)(?: go| open)?'),
   R('(\\S+) (?:number )?question(?: go| open)?'),
   R('(?:go to|goto|jump to) (?:number )?(\\S+)'),
 ];
 
 // "Undo" as Whisper often hears it from Indian speakers: "under", "and do", "and undo", "undue".
-const UNDO_VERB = '(?:undo|under|undue|undu|andu|un do|on do|and do|and undo|an undo|end undo|delete|remove|erase|scratch|cut)';
+const UNDO_VERB = '(?:undo|under|undue|undu|andu|un do|on do|and do|and undo|an undo|end undo|delete|remove|erase|scratch|strike|cut|take back)';
 const UNIT = '(?:steps?|parts?|lines?|sentences?|bits?|pieces?|things?|times?)';
 const MAX_UNDO = 20;
 const MULTI_WORDS: Record<string, number> = { twice: 2, double: 2, thrice: 3 };
@@ -325,31 +326,36 @@ function matchUndo(s: string): CommandMatch | null {
 }
 
 const STRICT_RULES: [Command, RegExp][] = [
-  ['yes', R('(?:yes|yeah|yep|yup|ya|yah|ok|okay|sure|correct|confirm|confirmed)(?: (?:yes|ok|okay|sure|finish|end|confirm))?')],
-  ['no', R('no|nope|nah|cancel|continue|keep going|no no|not now')],
-  ['finish', R('(?:end|and|finish|submit|complete|stop|close)(?: with)? (?:exam|test|paper)|(?:exam|test|paper) (?:finish|end|over|done|submit|stop|complete)|finish|submit|i am done|i m done|im done|i have finished|i am finished')],
+  ['yes', R('(?:yes|yeah|yep|yup|ya|yah|ok|okay|sure|correct|confirm|confirmed)(?: (?:yes|ok|okay|sure|finish|end|confirm))?|(?:s|is) right|go ahead')],
+  ['no', R('no|nope|nah|cancel|continue|keep going|no no|not now|not yet')],
+  ['finish', R('(?:end|and|finish|submit|complete|stop|close)(?: with)? (?:exam|test|paper)|(?:exam|test|paper) (?:finish|end|over|done|submit|stop|complete)|finish|submit|i am done|i m done|im done|(?:i have|i ve|i am) finished(?: (?:exam|test|paper))?')],
   ['stop', R('stop|quiet|silence|shush|be quiet|stop talking|stop reading|stop speaking')],
   ['pause', R('pause|pause (?:exam|test)|hold on|take break|(?:exam|test) pause')],
   ['resume', R('resume|unpause|resume (?:exam|test)|continue (?:exam|test)|carry on|go on|i am back|i m back|(?:exam|test) resume')],
   ['start', R('(?:start|begin)(?: (?:exam|test))?|(?:exam|test) start|ready|i am ready|i m ready|im ready')],
-  ['read-last', R(`${READ}(?: out)? last(?: part| line| sentence| bit)?|last(?: part| line| sentence)? ${READ}`)],
-  ['read-question', R(`${READ}(?: out)?(?: me)? question|question ${READ}|what (?:is|was) question|question what(?: is| was)?|what question`)],
-  ['read-answer', R(`read(?: back| out)?|${READ}(?: out| back)?(?: me)? (?:answer|all|everything|what i wrote|what i have written)|answer ${READ}(?: back)?|read answer back|what did i write|what have i written`)],
-  ['play-audio', R('play(?: back)?(?: last)?(?: recording| audio| voice)?|(?:recording|audio|voice) play|listen(?: to)? recording')],
-  ['redo', R('redo|restore|put back|bring back|undo undo|back put|put (?:it |them |all )?back')],
+  ['read-last', R(`${READ}(?: out)? last(?: part| line| sentence| bit)?|last(?: part| line| sentence)? ${READ}|what was last thing i (?:said|say|wrote)`)],
+  ['read-question', R(`${READ}(?: out)?(?: me)? question|question ${READ}|what (?:is|was) question|question what(?: is| was)?|what question|i (?:didn t|did not|couldn t|could not) hear(?: question)?`)],
+  ['read-answer', R(`read(?: back| out)?|${READ}(?: out| back)?(?: me)? (?:answer|all|everything|what i wrote|what i have written)|answer ${READ}(?: back)?|${READ}(?: out| back)?(?: me)? (?:whole|full|entire|complete) answer|read answer back|what did i write|what have i written(?: so far)?`)],
+  ['play-audio', R('play(?: back)?(?: last)?(?: recording| audio| voice)?|play what i said|(?:recording|audio|voice) play|listen(?: to)? recording')],
+  ['redo', R('redo|restore|put back|bring back|add back|i want back|undo undo|back put|put (?:it |them |all )?back')],
   ['clear', R('(?:clear|delete|remove|erase|wipe|cut)(?: (?:whole|full|entire|complete))?(?: all)?(?: of)? (?:answer|everything|all|all steps|all parts|all lines)|clear|clear all|(?:(?:whole|full|entire) )?(?:answer|everything|all) (?:clear|delete|remove|erase|undo)|start answer (?:over|again)|rewrite answer|start over')],
-  ['next', R('(?:go(?: to)? )?next(?: question| one| page)?(?: go)?|skip(?: question)?|move on|forward(?: go)?|go forward|question next')],
-  ['previous', R('(?:go(?: to)? )?previous(?: question| one| page)?(?: go)?|go back|back(?: go)?|last question|question previous|back question')],
+  ['next', R('(?:go(?: to)? )?next(?: question| one| page)?(?: go)?|skip(?: question)?|move on|forward(?: go)?|go forward|question next|(?:move|take me|proceed|go)(?: on)? to next(?: question| one)?|leave question')],
+  ['previous', R('(?:go(?: to)? )?previous(?: question| one| page)?(?: go)?|go back|back(?: go)?|last question|question previous|back question|take me back|question before|earlier question|(?:go )?back (?:one|1) question|(?:one|1) question back')],
   // A take that is only "math" (or "start math") opens maths; "end math" closes it.
   // Whisper cuts takes at pauses, so the student's "math ... end math" often comes in separate takes.
   ['math-mode', R('(?:switch to |turn on |go to )?(?:maths?|mathematics|equation)(?: mode(?: on)?| on)|(?:switch|go) to maths?|mode maths?|(?:start |begin |open )?(?:maths?|equation)')],
-  ['text-mode', R('(?:switch to |turn on |go to )?(?:text|words?|normal|writing)(?: mode(?: on)?| on)|maths? (?:mode )?off|switch to text|mode text|(?:end|and|in|stop|close|and end) (?:maths?|equation)(?: mode)?')],
+  ['text-mode', R('(?:switch to |turn on |go to )?(?:text|words?|normal|writing)(?: mode(?: on)?| on)|maths? (?:mode )?off|switch to text|mode text|(?:end|and|in|stop|close|exit|and end) (?:maths?|equation)(?: mode)?|back to (?:words?|text|writing)')],
+  ['time', R('how long do i have(?: left)?|what s time|what is time')],
   ['help', R('help(?: me)?|commands|what can i say|show commands|list commands|what are commands|i need help|help commands')],
 ];
 
 const TIME_WORDS = new Set(['how', 'much', 'many', 'time', 'left', 'remaining', 'remain', 'remains', 'is', 'are', 'there', 'do', 'i', 'have', 'what', 'minutes', 'still', 'check', 'we', 'got', 'tell', 'me']);
 
 const MAX_STRICT_WORDS = 7;
+
+/** Repeat what the app said last: the question, the answer or any other message. */
+const REPEAT = R('(?:read|say) (?:it|that) again|come again|pardon(?: me)?|sorry pardon');
+const REPEAT_FILLERS = new Set(['please', 'sorry', 'um', 'uh', 'ok', 'okay', 'can', 'could', 'you']);
 
 function matchStrict(ws: string[]): CommandMatch | null {
   if (!ws.length || ws.length > MAX_STRICT_WORDS) return null;
@@ -382,11 +388,11 @@ function matchKeywords(words: string[]): CommandMatch | null {
   const any = (...ws: string[]) => ws.some((w) => words.includes(w));
 
   // Whisper often hears "end exam" as "and exam".
-  if ((any('end', 'and', 'finish', 'submit', 'complete', 'stop') && any('exam', 'test', 'paper')) || t === 'i am done' || t === 'i m done') return { command: 'finish' };
+  if ((any('end', 'and', 'finish', 'finished', 'submit', 'complete', 'stop') && any('exam', 'test', 'paper')) || t === 'i am done' || t === 'i m done') return { command: 'finish' };
   if (any('stop', 'quiet', 'silence', 'shush') && words.length <= 3) return { command: 'stop' };
   if (any('pause')) return { command: 'pause' };
   if (any('resume', 'unpause')) return { command: 'resume' };
-  if (any('go', 'goto', 'jump', 'open') && any('question', 'number')) {
+  if (any('go', 'goto', 'jump', 'open', 'switch', 'show') && any('question', 'number')) {
     const n = questionNumber(words);
     if (n) return { command: 'goto', n };
   }
@@ -398,19 +404,21 @@ function matchKeywords(words: string[]): CommandMatch | null {
   if (any('read', 'repeat', 'say', 'what') && any('question')) return { command: 'read-question' };
   if (any('read', 'repeat') && any('last', 'latest')) return { command: 'read-last' };
   if ((any('read', 'repeat') && any('answer', 'back', 'all', 'everything', 'written')) || t === 'read') return { command: 'read-answer' };
-  if (any('play', 'listen') && any('recording', 'audio', 'voice', 'back', 'it')) return { command: 'play-audio' };
-  if (any('redo', 'restore') || has('put', 'back')) return { command: 'redo' };
+  if (any('play', 'listen') && any('recording', 'audio', 'voice', 'back', 'it', 'said')) return { command: 'play-audio' };
+  if (has('take', 'back') && !any('me')) return { command: 'undo' };
+  if (any('redo', 'restore') || has('put', 'back') || has('add', 'back') || has('want', 'back')) return { command: 'redo' };
   if (any('clear', 'wipe') || (any('delete', 'remove', 'erase') && any('everything', 'all', 'whole', 'full', 'entire'))) return { command: 'clear' };
-  if (any('undo', 'delete', 'remove', 'erase', 'scratch', 'under')) {
+  if (any('undo', 'delete', 'remove', 'erase', 'scratch', 'strike', 'under')) {
     const u = matchUndo(stripFillers(words).join(' '));
     return u ?? { command: 'undo' };
   }
+  if ((any('exit') && any('math', 'maths', 'equation')) || (has('back', 'to') && any('words', 'word', 'text', 'writing'))) return { command: 'text-mode' };
   if (any('next', 'forward', 'skip')) return { command: 'next' };
   if (any('previous', 'back') || has('last', 'question')) return { command: 'previous' };
   if (any('math', 'maths', 'mathematics', 'equation') && any('mode', 'on')) return { command: 'math-mode' };
   if (any('text', 'words', 'word', 'normal', 'writing') && any('mode', 'on')) return { command: 'text-mode' };
   if (any('start', 'begin') && words.length <= 3) return { command: 'start' };
-  if (any('time', 'clock', 'minutes')) return { command: 'time' };
+  if (any('time', 'clock', 'minutes') || has('how', 'long')) return { command: 'time' };
   if (any('help', 'commands', 'options')) return { command: 'help' };
   return null;
 }
@@ -425,6 +433,8 @@ export function matchCommand(raw: string, opts?: { strict?: boolean }): CommandM
   const ws = speechWords(raw);
   if (!ws.length) return null;
   const canon = canonWords(ws);
+  // "Read it again" repeats what the app said last. Check it before fillers go: "it" and "again" are fillers.
+  if (REPEAT.test(canon.filter((w) => !REPEAT_FILLERS.has(w)).join(' '))) return { command: 'repeat' };
   const strict = matchStrict(stripFillers(canon));
   if (strict || opts?.strict) return strict;
   return matchKeywords(canon);

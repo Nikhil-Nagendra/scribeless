@@ -60,8 +60,11 @@ export function ExamScreen({ session, update, onFinish }: Props) {
   const L = () => live.settings.lang;
   const T = (k: MsgKey, v?: Record<string, string | number>) => t(L(), k, v);
   const log = (l: Line) => setLines((x) => [...x.slice(-30), l]);
+  /** What the app said last, for "read it again". */
+  const lastSaid = useRef('');
   const say = async (text: string) => {
     log({ who: 'app', text });
+    lastSaid.current = text;
     await turns.say(text);
   };
   /** Change the session now (the loop reads sref at once) and save it. */
@@ -290,6 +293,7 @@ export function ExamScreen({ session, update, onFinish }: Props) {
     switch (c.command) {
       case 'read-question': return readQuestion();
       case 'read-answer': return readAnswer();
+      case 'repeat': return lastSaid.current ? say(lastSaid.current) : readQuestion();
       case 'read-last': {
         const last = doneParts().at(-1);
         return say(last ? speakPieces(last.pieces) : T('noAnswerYet'));

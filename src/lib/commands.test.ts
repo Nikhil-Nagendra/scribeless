@@ -47,6 +47,30 @@ describe('strict commands (hands-free takes)', () => {
     expect(m?.count).toBe(count);
   });
 
+  // English variants approved in the review sheet (13 Dec 2026).
+  it.each<[string, Command]>([
+    ["I didn't hear the question", 'read-question'],
+    ['Read it again', 'repeat'], ['Pardon?', 'repeat'], ['Come again?', 'repeat'], ['Can you read it again please', 'repeat'],
+    ['Read the whole answer', 'read-answer'], ['What have I written so far', 'read-answer'],
+    ['What was the last thing I said', 'read-last'],
+    ['Move to the next question', 'next'], ['Take me to the next question', 'next'], ['Proceed to the next question', 'next'], ['Leave this question', 'next'],
+    ['Take me back', 'previous'], ['The question before', 'previous'], ['One question back', 'previous'], ['Earlier question', 'previous'], ['Go back one question', 'previous'],
+    ['Switch to question 3', 'goto'], ['Show me question 3', 'goto'],
+    ['Take that back', 'undo'], ['Take it back', 'undo'], ['Strike that', 'undo'],
+    ['Add it back', 'redo'], ['I want that back', 'redo'],
+    ['Exit maths', 'text-mode'], ['Back to words', 'text-mode'],
+    ['Play what I said', 'play-audio'],
+    ["What's the time", 'time'], ['How long do I have', 'time'],
+    ['I have finished the exam', 'finish'],
+    ["That's right", 'yes'], ['Go ahead', 'yes'], ['Not yet', 'no'],
+  ])('variant %s -> %s', (raw, cmd) => {
+    expect(strict(raw)).toBe(cmd);
+  });
+
+  it('keeps rejected variants as answers', () => {
+    for (const w of ['Move ahead', 'Pass', 'Move back', 'Let me hear it', 'Wrong', "That's all I'm done", "I'll come back to this later"]) expect(strict(w), w).toBeNull();
+  });
+
   it('keeps answers that start like undo', () => {
     for (const w of ['Under the sea', 'Remove 2 from both sides', 'Delete the common factor from both sides', 'Under root 2']) expect(strict(w), w).toBeNull();
   });
