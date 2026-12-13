@@ -41,7 +41,8 @@ self.addEventListener('fetch', (event) => {
   if (!url.startsWith(BASE) || url.startsWith(MODELS)) return;
   const path = url.split('?')[0];
   // The app page: serve the saved copy at once (fast on bad wifi, works offline).
-  if (req.mode === 'navigate' && (path === BASE || path === INDEX)) {
+  // /admin is the same app, so it gets the same page.
+  if (req.mode === 'navigate' && (path === BASE || path === INDEX || /^admin\/?(index\.html)?$/.test(path.slice(BASE.length)))) {
     event.respondWith(caches.open(CACHE).then((c) => c.match(INDEX, { ignoreVary: true })).then((r) => r || fetch(req)));
     return;
   }

@@ -555,7 +555,8 @@ input[type='range']:focus-visible {
 /* ============================================================
    Buttons
    ============================================================ */
-button {
+button,
+a.button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -584,14 +585,16 @@ button:disabled {
   opacity: 0.6;
   cursor: wait;
 }
-button.primary {
+button.primary,
+a.button.primary {
   background: var(--accent);
   color: var(--accent-fg);
   border-color: var(--accent);
   box-shadow: var(--sh-accent);
   font-weight: 700;
 }
-button.primary:hover {
+button.primary:hover,
+a.button.primary:hover {
   background: var(--accent-hover);
   border-color: var(--accent-hover);
 }
@@ -609,7 +612,8 @@ button.link {
   font-weight: 600;
   text-decoration: none;
 }
-button.big {
+button.big,
+a.button.big {
   width: 100%;
   min-height: 3.4rem;
   font-size: var(--t-lg);
@@ -1375,47 +1379,6 @@ details.info.more {
 details.info.more[open] {
   padding-bottom: var(--s2);
 }
-/* Provider choice: two large radio cards. */
-.choice {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
-  gap: var(--s3);
-  margin: var(--s2) 0 var(--s3);
-}
-.choice-opt {
-  position: relative;
-  display: grid;
-  gap: var(--s1);
-  padding: var(--s3) var(--s4) var(--s3) calc(var(--s4) + 1.75rem);
-  border: 2px solid var(--line);
-  border-radius: var(--r-lg);
-  background: var(--surface-2);
-  cursor: pointer;
-}
-.choice-opt.on {
-  border-color: var(--accent);
-  background: var(--accent-soft);
-}
-.choice-opt:focus-within {
-  outline: 3px solid var(--focus);
-  outline-offset: 2px;
-}
-.choice-opt input {
-  position: absolute;
-  left: var(--s3);
-  top: calc(var(--s3) + 0.15rem);
-  width: 1.15rem;
-  height: 1.15rem;
-  margin: 0;
-  accent-color: var(--accent);
-}
-.choice-t {
-  font-weight: 700;
-}
-.choice-d {
-  font-size: var(--t-sm);
-  color: var(--muted);
-}
 .hint.error {
   color: var(--rec);
 }
@@ -1514,4 +1477,45 @@ details.info.more[open] {
 .written,
 .sheet .ans {
   white-space: pre-line;
+}
+
+/* A link that looks like a button (admin page: open the student page). */
+a.button {
+  color: inherit;
+  text-decoration: none;
+}
+a.button.primary {
+  color: var(--accent-fg);
+}
+
+/* Student page: only the name and the roll number. */
+.setup.home {
+  max-width: 30rem;
+}
+.home form .big {
+  margin-top: var(--s3);
+}
+
+/* Exam details on the screen before the exam. */
+.exam-details {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+  gap: var(--s3);
+  margin: var(--s4) 0;
+}
+.exam-details > div {
+  padding: var(--s3) var(--s4);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--surface-2);
+}
+.exam-details dt {
+  font-size: var(--t-sm);
+  color: var(--muted);
+  font-weight: 600;
+}
+.exam-details dd {
+  margin: var(--s1) 0 0;
+  font-size: var(--t-lg);
+  font-weight: 700;
 }

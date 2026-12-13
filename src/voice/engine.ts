@@ -421,7 +421,8 @@ export class Speaker {
     this.stop();
     // In an Indian language, numbers are spoken in that language too, not by the English voice.
     // Latin letters and words too, so the English voice never speaks inside an Indian language.
-    const clean = localizeLatin(spellNumbers(text.trim(), this.lang), this.lang);
+    const numbered = spellNumbers(text.trim(), this.lang);
+    const clean = localizeLatin(numbered, this.lang);
     if (!clean) return;
     const token = this.token;
     this.speaking = true;
@@ -431,7 +432,8 @@ export class Speaker {
       let rest = clean;
       if (this.sarvam && this.sarvamKey) {
         // Sentence pieces: the next piece downloads while this one plays.
-        const chunks = packChunks(splitText(clean));
+        // Sarvam reads English words inside Indian-language text itself, so it gets them as written.
+        const chunks = packChunks(splitText(numbered));
         const fetchWav = (i: number) => {
           const p = sarvamSpeak(chunks[i], lang, this.sarvamKey, this.rate, this.sarvamSpeaker);
           p.catch(() => undefined);
@@ -452,7 +454,7 @@ export class Speaker {
           // The local voice says what Sarvam did not.
           console.warn('Sarvam voice failed; using local voice', e);
           if (token !== this.token) return;
-          rest = chunks.slice(i).join(' ');
+          rest = localizeLatin(chunks.slice(i).join(' '), lang);
         }
       }
       const segs = lang === 'en' ? [{ text: rest, indic: false }] : splitScripts(rest);

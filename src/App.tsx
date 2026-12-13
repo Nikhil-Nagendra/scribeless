@@ -1,6 +1,8 @@
 import { enterExamLock } from './ui/fullscreen';
 import { useCallback, useEffect, useState } from 'react';
-import { Setup } from './ui/Setup';
+import { Admin } from './ui/Admin';
+import { Home } from './ui/Home';
+import { loadSelectedExam, saveSelectedExam } from './exam/selected';
 import { ExamScreen } from './ui/ExamScreen';
 import { Finish } from './ui/Finish';
 import { RulesHelp } from './ui/RulesHelp';
@@ -14,7 +16,15 @@ import type { Exam } from './exam/types';
 import { UPDATE_EVENT } from './pwa/offline';
 import { t } from './lib/i18n';
 
+/** /admin holds the settings. Every other path is the student page. */
+const IS_ADMIN = typeof location !== 'undefined' && /\/admin\/?(index\.html)?$/.test(location.pathname);
+
 export default function App() {
+  const [exam, setExam] = useState<Exam>(loadSelectedExam);
+  const chooseExam = (e: Exam) => {
+    setExam(e);
+    saveSelectedExam(e);
+  };
   const [settings, setSettings] = useState<Settings>(loadSettings);
   const [session, setSession] = useState<Session | null>(loadSession);
   const [phase, setPhase] = useState<'setup' | 'talk' | 'exam' | 'finish'>('setup');
@@ -39,10 +49,15 @@ export default function App() {
     speaker.sarvamKey = settings.sarvamKey;
     speaker.sarvamSpeaker = settings.sarvamSpeaker;
     speaker.lang = settings.lang;
-    document.documentElement.lang = settings.lang;
     speaker.voice = settings.voice;
     speaker.rate = settings.rate;
   }, [settings]);
+  // The student page and the admin page are in English. A screen reader must read them with an English voice.
+  // The conversation and the exam are in the student's language.
+  useEffect(() => {
+    document.documentElement.lang = phase === 'setup' ? 'en' : settings.lang;
+    document.title = phase !== 'setup' ? 'Scribeless: exam' : IS_ADMIN ? 'Scribeless admin: paper, language and voices' : 'Scribeless: start your exam';
+  }, [phase, settings.lang]);
 
   // Say a message with the app voice, and put it in the live region for screen readers.
   const announce = useCallback((msg: string, speak = true): Promise<void> => {
@@ -121,13 +136,21 @@ export default function App() {
                 </button>
               </div>
             )}
-            <Setup settings={settings} onSettings={setSettings} onStart={start} announce={announce} hasSaved={!!session} />
-            <p className="center">
-              <button className="link" onClick={() => setShowRules((v) => !v)} aria-expanded={showRules}>
-                {ui(settings.lang, showRules ? 'hideRules' : 'showRules')}
-              </button>
-            </p>
-            {showRules && <RulesHelp lang={settings.lang} />}
+            {IS_ADMIN ? (
+              <Admin settings={settings} onSettings={setSettings} exam={exam} onExam={chooseExam} />
+            ) : (
+              <Home settings={settings} exam={exam} onStart={start} hasSaved={!!session} />
+            )}
+            {IS_ADMIN && (
+              <>
+                <p className="center">
+                  <button className="link" onClick={() => setShowRules((v) => !v)} aria-expanded={showRules}>
+                    {ui(settings.lang, showRules ? 'hideRules' : 'showRules')}
+                  </button>
+                </p>
+                {showRules && <RulesHelp lang={settings.lang} />}
+              </>
+            )}
           </>
         )}
         {phase === 'talk' && pending && <Talk exam={pending.exam} settings={settings} onSettings={setSettings} student={pending.student} onDone={beginExam} />}
@@ -158,6 +181,12 @@ export default function App() {
       <footer className="foot">
         Scribeless · open-source Whisper (incl. Indian-language fine-tunes), Kokoro and MMS voices, running in your browser · audio stays on this device unless Sarvam is turned on ·{' '}
         <a href="https://github.com/Nikhil-Nagendra/scribeless">source code</a>
+        {!IS_ADMIN && phase === 'setup' && (
+          <>
+            {' · '}
+            <a href={`${import.meta.env.BASE_URL}admin`}>admin</a>
+          </>
+        )}
       </footer>
     </>
   );

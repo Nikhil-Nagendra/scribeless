@@ -2,7 +2,7 @@ import react from '@vitejs/plugin-react';
 import { defineConfig, type Plugin } from 'vite';
 import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
-import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 
 // Content Security Policy. Models load from Hugging Face. All code loads from this site.
@@ -42,7 +42,10 @@ function pwa(): Plugin {
       outDir = c.build.outDir;
     },
     closeBundle() {
-      const skip = ['models', '__test', 'sw.js'];
+      // The admin page is the same app. Static hosts (GitHub Pages) need a file at admin/index.html to serve /admin.
+      mkdirSync(join(outDir, 'admin'), { recursive: true });
+      copyFileSync(join(outDir, 'index.html'), join(outDir, 'admin', 'index.html'));
+      const skip = ['models', '__test', 'sw.js', 'admin'];
       // Left out of the install download, but saved on first use by the service worker:
       // the bundler's spare copy of the ONNX Runtime wasm (the app loads ort/ instead) and the
       // KaTeX .ttf/.woff fonts (every current browser takes .woff2).

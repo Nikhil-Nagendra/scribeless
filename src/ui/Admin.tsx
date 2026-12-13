@@ -1,27 +1,24 @@
-// Helper page. A teacher or invigilator picks the paper and the language, then presses Start once.
-// After that the student needs no keys: the app talks them through everything.
-import { useEffect, useId, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from 'react';
+// Admin page (/admin). A teacher or invigilator chooses the paper, the language and the voices.
+// The choices are saved on this device. The student page (/) then needs only the name and roll number.
+import { useEffect, useId, useState, type CSSProperties, type ReactNode } from 'react';
 import { SAMPLE_EXAMS } from '../exam/sample';
 import { parseExam, type Exam } from '../exam/types';
 import { LANGS, langInfo, t, type Lang } from '../lib/i18n';
 import { modelsFor } from '../voice/types';
-import { KOKORO_VOICES, getStt, hasWebGpu, live, recorder, speaker, sttModelFor, type Settings } from '../voice/instance';
-import { preload } from '../voice/loader';
+import { KOKORO_VOICES, hasWebGpu, speaker, sttModelFor, type Settings } from '../voice/instance';
 import { TTS_ENGINES } from '../voice/engines';
 import { piperHint } from '../voice/piper-voices';
 import { checkSarvamKey, SARVAM_SPEAKERS, type KeyCheck, type SarvamSpeaker } from '../voice/sarvam';
 import type { Progress } from '../voice/engine';
 import { LoadCard } from './LoadCard';
 import { MicPanel } from './MicPanel';
-import { enterExamLock } from './fullscreen';
+import { usePreload } from './usePreload';
 
 interface Props {
   settings: Settings;
   onSettings: (s: Settings) => void;
-  onStart: (exam: Exam, student: { name: string; candidate: string }) => void;
-  announce: (msg: string, speak?: boolean) => Promise<void>;
-  /** A saved exam exists. Then Enter resumes it, so Start does not take the focus. */
-  hasSaved?: boolean;
+  exam: Exam;
+  onExam: (e: Exam) => void;
 }
 
 const pct = (p: Progress | null) => (p && p.total ? Math.min(100, Math.round((p.loaded / p.total) * 100)) : 0);
@@ -65,18 +62,9 @@ function Slider(p: { label: string; value: number; show: string; spoken: string;
   );
 }
 
-export function Setup({ settings, onSettings, onStart, announce, hasSaved }: Props) {
-  const [name, setName] = useState('');
-  const [candidate, setCandidate] = useState('');
-  const [missing, setMissing] = useState(false);
-  const nameRef = useRef<HTMLInputElement>(null);
-  const rollRef = useRef<HTMLInputElement>(null);
-  const [exam, setExam] = useState<Exam>(SAMPLE_EXAMS.find((e) => e.id === 'quick-demo') ?? SAMPLE_EXAMS[0]);
+export function Admin({ settings, onSettings, exam, onExam }: Props) {
   const [examError, setExamError] = useState('');
-  const [prog, setProg] = useState<Progress | null>(null);
-  const [voiceProg, setVoiceProg] = useState<Progress | null>(null);
-  const [state, setState] = useState<'idle' | 'loading' | 'error'>('idle');
-  const [error, setError] = useState('');
+  const { prog, voiceProg } = usePreload(settings);
   const gpu = hasWebGpu();
   const [keyState, setKeyState] = useState<KeyCheck | 'checking' | null>(null);
   const sarvam = settings.provider === 'sarvam';
@@ -94,53 +82,13 @@ export function Setup({ settings, onSettings, onStart, announce, hasSaved }: Pro
     };
   }, [sarvam, settings.sarvamKey]);
   const keyOk = sarvam && !!settings.sarvamKey && keyState === 'ok';
-  // Start downloading the models for this language now, while the helper reads the page.
-  useEffect(() => {
-    const t = setTimeout(() => {
-      getStt().onProgress = setProg;
-      speaker.onProgress = setVoiceProg;
-      setVoiceProg(null);
-      preload(settings);
-    }, 400);
-    return () => clearTimeout(t);
-  }, [settings.lang, settings.preferGpu, settings.ttsEngine, settings.indicVoice, settings.sttModels, settings.provider]); // eslint-disable-line react-hooks/exhaustive-deps
-
   const set = <K extends keyof Settings>(k: K, v: Settings[K]) => onSettings({ ...settings, [k]: v });
 
   const pickExam = (e: Exam) => {
-    setExam(e);
+    onExam(e);
     // The paper's language is the first guess. The helper can change it below.
     if (e.lang && e.lang !== settings.lang) set('lang', e.lang);
   };
-
-  async function start(ev?: FormEvent) {
-    ev?.preventDefault();
-    // Name and roll number are needed before the exam. The app reads them out to the student; it does not ask.
-    if (!name.trim() || !candidate.trim()) {
-      setMissing(true);
-      (name.trim() ? rollRef : nameRef).current?.focus();
-      void announce(`Type the candidate's ${name.trim() ? 'roll number' : 'name'} first.`, true);
-      return;
-    }
-    // Full screen needs this click, so ask now, before any wait.
-    void enterExamLock();
-    setState('loading');
-    setError('');
-    live.settings = settings;
-    speaker.lang = settings.lang;
-    try {
-      // Do not wait for anything. Ask for the microphone now (inside the click), and go to the conversation at once.
-      // A Bluetooth headset can take seconds to open. That happens while the welcome plays.
-      // If the microphone fails, the conversation screen says so.
-      recorder.init().catch(() => undefined);
-      onStart(exam, { name: name.trim(), candidate: candidate.trim() });
-    } catch (e) {
-      setState('error');
-      const msg = (e as Error).message || String(e);
-      setError(msg);
-      void announce(`Error. ${msg}`, true);
-    }
-  }
 
   async function onFile(f: File | undefined) {
     setExamError('');
@@ -185,17 +133,14 @@ export function Setup({ settings, onSettings, onStart, announce, hasSaved }: Pro
             <span className="team-v">lion-chan</span>
           </span>
         </div>
-        <p className="lead">
-          An exam scribe you talk to. The app reads each question aloud. The student answers by speaking in English, Hindi, Kannada, Tamil or
-          Telugu. The app writes the exact words, reads them back, and turns spoken maths into LaTeX by fixed rules. No keyboard needed.
-        </p>
+        <p className="lead">Admin. Choose the paper, the language and the voices. They are saved on this device. Then open the student page.</p>
       </header>
 
-      <form className="setup-flow" onSubmit={start} noValidate>
+      <div className="setup-flow">
         <section aria-labelledby="ex" className="card">
           <h2 id="ex">
             <span className="num" aria-hidden="true">1</span>
-            <span className="sr-only">1. </span>Exam and candidate
+            <span className="sr-only">1. </span>Paper and language
           </h2>
           <div className="row">
             <label className="field">
@@ -220,35 +165,6 @@ export function Setup({ settings, onSettings, onStart, announce, hasSaved }: Pro
               </select>
             </label>
           </div>
-          <div className="row">
-            <label className="field">
-              <span className="flabel">Candidate name</span>
-              <input
-                ref={nameRef}
-                value={name}
-                maxLength={80}
-                required
-                autoFocus={!hasSaved}
-                aria-invalid={missing && !name.trim()}
-                onChange={(e) => setName(e.target.value)}
-                autoComplete="off"
-              />
-              {missing && !name.trim() && <span className="error">Type the candidate's name.</span>}
-            </label>
-            <label className="field">
-              <span className="flabel">Roll number</span>
-              <input
-                ref={rollRef}
-                value={candidate}
-                maxLength={40}
-                required
-                aria-invalid={missing && !candidate.trim()}
-                onChange={(e) => setCandidate(e.target.value)}
-                autoComplete="off"
-              />
-              {missing && !candidate.trim() && <span className="error">Type the roll number.</span>}
-            </label>
-          </div>
           <details className="info more">
             <summary>Load a teacher's exam file instead</summary>
             <label className="field file">
@@ -271,18 +187,16 @@ export function Setup({ settings, onSettings, onStart, announce, hasSaved }: Pro
             <span className="num" aria-hidden="true">2</span>
             <span className="sr-only">2. </span>Speech provider
           </h2>
-          <div className="choice" role="radiogroup" aria-labelledby="prov">
-            <label className={`choice-opt${!sarvam ? ' on' : ''}`}>
-              <input type="radio" name="provider" checked={!sarvam} onChange={() => set('provider', 'scribeless')} />
-              <span className="choice-t">Scribeless</span>
-              <span className="choice-d">On this device. Free. Audio stays here.</span>
-            </label>
-            <label className={`choice-opt${sarvam ? ' on' : ''}`}>
-              <input type="radio" name="provider" checked={sarvam} onChange={() => set('provider', 'sarvam')} />
-              <span className="choice-t">Sarvam</span>
-              <span className="choice-d">Sarvam AI cloud. Needs an API key. Audio goes to Sarvam.</span>
-            </label>
-          </div>
+          <label className="field">
+            <span className="flabel">Provider</span>
+            <select value={settings.provider} onChange={(e) => set('provider', e.target.value as Settings['provider'])} aria-describedby="prov-h">
+              <option value="scribeless">Scribeless: on this device, free</option>
+              <option value="sarvam">Sarvam: cloud, needs an API key</option>
+            </select>
+          </label>
+          <p className="hint" id="prov-h">
+            {sarvam ? "The student's audio goes to Sarvam's servers." : 'Audio stays on this device.'}
+          </p>
 
           {sarvam && (
             <>
@@ -431,7 +345,7 @@ export function Setup({ settings, onSettings, onStart, announce, hasSaved }: Pro
 
         <section aria-labelledby="go" className="card start">
           <h2 id="go" className="sr-only">
-            Start
+            Student page
           </h2>
           <p className="summary">
             <strong>{exam.title}</strong>
@@ -443,19 +357,20 @@ export function Setup({ settings, onSettings, onStart, announce, hasSaved }: Pro
             </span>
           </p>
           {sarvam && !keyOk && <p className="hint">Sarvam is not ready, so the app uses its own models on this device.</p>}
-          <button type="submit" className="primary big" disabled={state === 'loading'}>
-            {state === 'loading' ? 'Starting…' : hasSaved ? 'Start a new exam, then just talk' : 'Start (Enter), then just talk'}
-          </button>
-          {prog?.total && pct(prog) < 100 && (
+          <a className="button primary big" href={import.meta.env.BASE_URL}>
+            Open the student page
+          </a>
+          <p className="hint">Changes are saved as you make them.</p>
+          {!sarvam && prog?.total && pct(prog) < 100 && (
             <LoadCard
               title="Getting the speech model ready"
               percent={pct(prog)}
               model={info?.label}
               size={`${mb(prog.loaded)} of ${mb(prog.total)}`}
-              status="Only the first time. Next time, it loads from this device. You can press Start now."
+              status="Only the first time. Next time, it loads from this device."
             />
           )}
-          {voiceProg?.total && pct(voiceProg) < 100 && settings.ttsEngine !== 'system' && (
+          {!sarvam && voiceProg?.total && pct(voiceProg) < 100 && settings.ttsEngine !== 'system' && (
             <LoadCard
               title="Getting the English voice ready"
               percent={pct(voiceProg)}
@@ -464,13 +379,8 @@ export function Setup({ settings, onSettings, onStart, announce, hasSaved }: Pro
               status="Only the first time. Next time, it loads from this device."
             />
           )}
-          {error && (
-            <p role="alert" className="error">
-              {error}
-            </p>
-          )}
         </section>
-      </form>
+      </div>
     </main>
   );
 }

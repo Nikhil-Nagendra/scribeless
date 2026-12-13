@@ -51,7 +51,7 @@ export async function loadVoices(s: Settings, onProgress: (p: Progress) => void)
     throw new Error('The microphone is not available. Allow microphone access for this page, then try again.');
   }
   const stt = getStt();
-  stt.onProgress = onProgress;
+  if (!usesSarvam(s)) stt.onProgress = onProgress;
   const model = sttModelFor(s, s.lang);
   // If the voice fails, the speaker uses Kokoro af_heart. The system voice is the last choice, and only if the device has one.
   loadEnglish(s).catch((e) => console.warn('English voice failed to load', e));
@@ -70,6 +70,8 @@ export async function loadVoices(s: Settings, onProgress: (p: Progress) => void)
       speaker.indicEngine = 'system';
     });
   }
-  await stt.load(model, s.preferGpu);
+  // With Sarvam, Sarvam listens. The local model loads in the background as the backup, so nobody waits for it.
+  if (usesSarvam(s)) stt.load(model, s.preferGpu).catch((e) => console.warn('Local backup model failed to load', e));
+  else await stt.load(model, s.preferGpu);
   return { stt: model, device: stt.device ?? 'wasm', englishVoice: s.ttsEngine, indicVoice: s.lang === 'en' ? null : s.indicVoice };
 }

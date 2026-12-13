@@ -1,18 +1,13 @@
-// Spoken sign-in. The app asks; the student answers by voice. No keys needed.
-// The helper typed the name and roll number and chose the language. The app greets the student with them,
-// then offers the guide with practice, then reads the exam details and waits for "start".
+// The screen between the student page and the exam. It shows and says the exam details
+// (language, paper, time, number of questions) while the voice loads, then the exam starts.
 import { useEffect, useRef, useState } from 'react';
 import { t, langInfo, timeOfDay, type Lang, type MsgKey } from '../lib/i18n';
-import { COMMAND_SAY, COMMANDS, matchCommand } from '../lib/commands';
-import { readReply } from '../lib/confirm';
-import { formatTranscript } from '../lib/math';
-import { turns, type HearOptions } from '../voice/converse';
-import { recorder, speaker, sttModelFor, live, type Settings } from '../voice/instance';
+import { turns } from '../voice/converse';
+import { recorder, speaker, sttModelFor, live, usesSarvam, type Settings } from '../voice/instance';
 import { modelsFor } from '../voice/types';
 import { LoadCard } from './LoadCard';
 import { loadVoices } from '../voice/loader';
 import { useTurnKeys } from './useTurnKeys';
-import { speakPieces } from './speech';
 import { Chat, StatusLight, type Line, type TurnState } from './Chat';
 import { ui } from '../lib/ui-text';
 import type { Exam } from '../exam/types';
@@ -51,16 +46,6 @@ export function Talk({ exam, settings, onSettings, student, onDone }: Props) {
       if (alive) await turns.say(text);
     };
     const sayK = (k: MsgKey, v?: Record<string, string | number>) => say(t(L(), k, v));
-    const hear = async (o: HearOptions = {}) => {
-      const h = await turns.hear(o);
-      if (h?.text) log({ who: 'you', text: h.text });
-      return alive ? h : null;
-    };
-    const askK = async (k: MsgKey, v?: Record<string, string | number>, o?: HearOptions) => {
-      await sayK(k, v);
-      return alive ? hear(o) : null;
-    };
-
     async function run() {
       speaker.lang = L();
       // Load speech-to-text while the welcome plays. Usually it is ready before the welcome ends.
@@ -74,7 +59,11 @@ export function Talk({ exam, settings, onSettings, student, onDone }: Props) {
       const { name, candidate } = student;
       await sayK('greetStudent', { name, code: commas(candidate), time: t(L(), timeOfDay(new Date())) });
       await sayK('welcome');
-      if (!done) {
+      // Say the exam details while the voice loads. Then go straight to question 1; the exam screen starts the timer.
+      await sayK('examDetails', { title: exam.title, n: exam.questions.length, min: exam.durationMinutes });
+      if (!alive) return;
+      // With Sarvam there is no big download, so do not say "loading".
+      if (!done && !usesSarvam(live.settings)) {
         await sayK('loading');
         await ready;
         if (!alive) return;
@@ -82,42 +71,6 @@ export function Talk({ exam, settings, onSettings, student, onDone }: Props) {
       } else await ready;
       if (!alive) return;
 
-      // Optional guide, with practice.
-      const g = await askK('guideOffer', undefined, { silenceMs: 1200 });
-      if (g?.text && readReply(g.text, () => null).kind !== 'no') {
-        await sayK('guideHow');
-        await sayK('guideCommands');
-        await sayK('guideFix');
-        if (L() === 'en') await sayK('guideMaths');
-        const p = await askK('guidePracticeAnswer');
-        if (p?.text) {
-          const f = formatTranscript(p.text, 'text');
-          await say(`${t(L(), 'wrote')} ${speakPieces(f.pieces)}`);
-        }
-        for (let i = 0; i < 2 && alive; i++) {
-          const c = await askK(i ? 'notUnderstood' : 'guidePracticeCommand');
-          const m = c?.text ? matchCommand(c.text) : null;
-          if (m) {
-            const phrase = COMMAND_SAY[L()]?.[m.command] ?? COMMANDS.find((x) => x.command === m.command)?.say ?? m.command;
-            await sayK('guideHeardCommand', { cmd: phrase });
-            break;
-          }
-        }
-        await sayK('guideDone');
-      }
-      if (!alive) return;
-
-      // Wait for "start".
-      let prompt: MsgKey = 'examIntro';
-      for (;;) {
-        const h = await askK(prompt, { title: exam.title, n: exam.questions.length, min: exam.durationMinutes }, { silenceMs: 1200 });
-        if (!alive) return;
-        prompt = 'sayStart';
-        if (!h?.text) continue;
-        const c = matchCommand(h.text)?.command;
-        if (c === 'start' || c === 'yes' || c === 'resume') break;
-        if (c === 'help') await sayK('help');
-      }
       props.current.onDone({ name, candidate });
     }
 
@@ -142,11 +95,25 @@ export function Talk({ exam, settings, onSettings, student, onDone }: Props) {
 
   return (
     <main className="talk" aria-labelledby="talk-h">
-      <h1 id="talk-h">Getting ready</h1>
-      <p className="hint chips">
-        <span className="chip">{langInfo(settings.lang).native}</span>
-        <span className="chip">{exam.title}</span>
-      </p>
+      <h1 id="talk-h" lang="en">{who.name ? `Hello, ${who.name}` : 'Your exam'}</h1>
+      <dl className="exam-details" lang="en">
+        <div>
+          <dt>Language</dt>
+          <dd lang={settings.lang}>{langInfo(settings.lang).native}</dd>
+        </div>
+        <div>
+          <dt>Paper</dt>
+          <dd>{exam.title}</dd>
+        </div>
+        <div>
+          <dt>Time</dt>
+          <dd>{exam.durationMinutes} minutes</dd>
+        </div>
+        <div>
+          <dt>Questions</dt>
+          <dd>{exam.questions.length}</dd>
+        </div>
+      </dl>
       <StatusLight state={state} level={level} lang={settings.lang} />
       {loading !== null && (
         <LoadCard
@@ -156,12 +123,7 @@ export function Talk({ exam, settings, onSettings, student, onDone }: Props) {
           status="Please wait. The app talks to the student while it loads."
         />
       )}
-      <dl className="who-card">
-        <dt>Name</dt>
-        <dd>{who.name || 'Not yet'}</dd>
-        <dt>Roll number</dt>
-        <dd>{who.candidate || 'Not yet'}</dd>
-      </dl>
+      <p className="hint" lang="en">Roll number {who.candidate}. The exam starts on its own.</p>
       <Chat lines={lines} you={ui(settings.lang, 'you')} />
       <details className="helper" lang={settings.lang}>
         <summary>{ui(settings.lang, 'talkHelper')}</summary>
