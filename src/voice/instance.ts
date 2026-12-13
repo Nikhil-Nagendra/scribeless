@@ -4,6 +4,7 @@ import { Recorder } from './recorder';
 import { defaultSttModel, STT_MODELS, type SttModelId } from './types';
 import { normalizeEngine, type TtsEngine } from './engines';
 import type { Lang } from '../lib/i18n';
+import { DEFAULT_SARVAM_SPEAKER, normalizeSarvamSpeaker, type SarvamSpeaker } from './sarvam';
 
 export const recorder = new Recorder();
 export const earcons = new Earcons();
@@ -15,8 +16,11 @@ export function getStt(): SttClient {
 }
 
 /** Voice for Indian languages. */
-export type IndicVoice = 'auto' | 'mms' | 'piper' | 'system' | 'sarvam';
-export const INDIC_VOICES: IndicVoice[] = ['auto', 'mms', 'piper', 'system', 'sarvam'];
+export type IndicVoice = 'auto' | 'mms' | 'piper' | 'system';
+export const INDIC_VOICES: IndicVoice[] = ['auto', 'mms', 'piper', 'system'];
+
+/** Who listens and speaks. Scribeless: open models on this device. Sarvam: Sarvam's cloud, with the local models as backup. */
+export type Provider = 'scribeless' | 'sarvam';
 
 /** Read a saved Indian-language voice. A name that this version does not know gives 'auto'. */
 export function normalizeIndicVoice(v: unknown): IndicVoice {
@@ -33,9 +37,11 @@ export interface Settings {
   ttsEngine: TtsEngine;
   /** Voice for Indian languages. */
   indicVoice: IndicVoice;
-  /** Speech-to-text engine. Sarvam is cloud and opt-in. */
-  sttEngine: 'local' | 'sarvam';
+  /** Sarvam is cloud and opt-in. It needs a key. */
+  provider: Provider;
   sarvamKey: string;
+  /** Bulbul v3 speaker for the Sarvam voice. */
+  sarvamSpeaker: SarvamSpeaker;
   voice: string;
   rate: number;
   /** Silence (ms) that ends an answer. Longer gives more time to think. */
@@ -69,8 +75,9 @@ export function defaultSettings(): Settings {
     // Kokoro is fast on a GPU. On the processor it is slow, so use the system voice (it can be Indian English).
     ttsEngine: 'kokoro',
     indicVoice: 'auto',
-    sttEngine: 'local',
+    provider: 'scribeless',
     sarvamKey: '',
+    sarvamSpeaker: DEFAULT_SARVAM_SPEAKER,
     voice: 'af_heart',
     rate: 1,
     pauseMs: 2000,
@@ -93,6 +100,12 @@ export function migrateSettings(saved: Partial<Settings>): Settings {
   const s = { ...defaultSettings(), ...saved };
   s.ttsEngine = normalizeEngine(saved.ttsEngine);
   s.indicVoice = normalizeIndicVoice(saved.indicVoice);
+  // Before the provider choice, Sarvam was on when its speech-to-text or its voice was chosen.
+  const old = saved as { sttEngine?: unknown; indicVoice?: unknown };
+  s.provider = saved.provider === 'sarvam' || old.sttEngine === 'sarvam' || old.indicVoice === 'sarvam' ? 'sarvam' : 'scribeless';
+  delete (s as { sttEngine?: unknown }).sttEngine;
+  s.sarvamSpeaker = normalizeSarvamSpeaker(saved.sarvamSpeaker);
+  delete (s as { sarvamLangs?: unknown }).sarvamLangs;
   return s;
 }
 
@@ -112,6 +125,11 @@ export function saveSettings(s: Settings) {
   } catch {
     /* ignore */
   }
+}
+
+/** True when Sarvam listens and speaks: the helper chose it and typed a key. */
+export function usesSarvam(s: Settings): boolean {
+  return s.provider === 'sarvam' && !!s.sarvamKey;
 }
 
 /** Settings the voice loop reads at run time. App keeps it in sync. */

@@ -1,5 +1,5 @@
 // Load the voice models for one language. Speech-to-text is required. Voices fall back to the system voice.
-import { getStt, recorder, speaker, sttModelFor, type IndicVoice, type Settings } from './instance';
+import { getStt, recorder, speaker, sttModelFor, usesSarvam, type IndicVoice, type Settings } from './instance';
 import { piperVoiceForLang } from './piper-voices';
 import { hasSystemVoice, type Progress } from './engine';
 import { KOKORO_DEFAULT_VOICE, KOKORO_INDIAN_VOICE, type TtsEngine } from './engines';
@@ -63,7 +63,7 @@ export async function loadVoices(s: Settings, onProgress: (p: Progress) => void)
       setTimeout(r, 800);
     });
   }
-  const needMms = s.indicVoice === 'mms' || (s.indicVoice === 'auto' && !hasSystemVoice(s.lang)) || s.indicVoice === 'sarvam';
+  const needMms = s.indicVoice === 'mms' || (s.indicVoice === 'auto' && !hasSystemVoice(s.lang)) || usesSarvam(s);
   if (s.lang !== 'en' && needMms) {
     speaker.loadMms(s.lang).catch((e) => {
       console.warn('MMS voice failed', e);

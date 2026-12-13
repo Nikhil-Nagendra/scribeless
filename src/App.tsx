@@ -8,7 +8,7 @@ import { ui } from './lib/ui-text';
 import { OfflineStatus } from './ui/OfflineStatus';
 import { Talk } from './ui/Talk';
 import { loadVoices } from './voice/loader';
-import { live as voiceLive, loadSettings, saveSettings, speaker, getStt, sttModelFor, type Settings } from './voice/instance';
+import { live as voiceLive, loadSettings, saveSettings, speaker, getStt, sttModelFor, usesSarvam, type Settings } from './voice/instance';
 import { clearAudio, loadSession, newSession, saveSession, type Session } from './store/session';
 import type { Exam } from './exam/types';
 import { UPDATE_EVENT } from './pwa/offline';
@@ -34,8 +34,10 @@ export default function App() {
   useEffect(() => {
     document.documentElement.classList.toggle('large', settings.largeText);
     speaker.engine = settings.ttsEngine;
-    speaker.indicEngine = settings.sarvamKey || settings.indicVoice !== 'sarvam' ? settings.indicVoice : 'auto';
+    speaker.indicEngine = settings.indicVoice;
+    speaker.sarvam = usesSarvam(settings);
     speaker.sarvamKey = settings.sarvamKey;
+    speaker.sarvamSpeaker = settings.sarvamSpeaker;
     speaker.lang = settings.lang;
     document.documentElement.lang = settings.lang;
     speaker.voice = settings.voice;
@@ -95,7 +97,7 @@ export default function App() {
         {live}
       </div>
       <div id="main">
-        {settings.sttEngine === 'local' && (phase === 'setup' || phase === 'talk') && <OfflineStatus lang={settings.lang} model={sttModelFor(settings, settings.lang)} />}
+        {!usesSarvam(settings) && (phase === 'setup' || phase === 'talk') && <OfflineStatus lang={settings.lang} model={sttModelFor(settings, settings.lang)} />}
         {phase === 'setup' && (
           <>
             {updated && (

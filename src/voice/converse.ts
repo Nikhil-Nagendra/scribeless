@@ -1,7 +1,7 @@
 // Turn-taking. The app speaks, then listens. The student speaks, then the app writes.
 // Hands-free by default: a voice detector finds the start and the end of speech.
 // The keys are only a fallback: hold Space to force an answer take, hold Ctrl to force a command take.
-import { earcons, getStt, live, recorder, speaker } from './instance';
+import { earcons, getStt, live, recorder, speaker, usesSarvam } from './instance';
 import { sarvamTranscribe } from './sarvam';
 import { MicLostError, micProblem, type MicProblem, type Recording } from './recorder';
 import { SCRIPT_PROMPT } from './types';
@@ -61,7 +61,7 @@ export async function transcribe(rec: Recording, o: HearOptions = {}): Promise<{
   if (rec.speechSeconds < 0.2 || rec.pcm16k.length < 16000 * 0.25) return null;
   const s = live.settings;
   const t0 = performance.now();
-  if (s.sttEngine === 'sarvam' && s.sarvamKey) {
+  if (usesSarvam(s)) {
     try {
       const text = await sarvamTranscribe(rec.pcm16k, s.lang, s.sarvamKey, o.keyterms);
       const c = cleanTranscript(text, rec.speechSeconds);

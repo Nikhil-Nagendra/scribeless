@@ -94,11 +94,8 @@ export function MicPanel({ micId, onMic }: Props) {
   const known = !micId || devices.some((d) => d.deviceId === micId);
 
   return (
-    <section aria-labelledby={`${id}-h`} className="card mic-card">
-      <h2 id={`${id}-h`}>
-        <span className="num" aria-hidden="true">4</span>
-        <span className="sr-only">4. </span>Microphone
-      </h2>
+    <section aria-labelledby={`${id}-h`} className="group mic-card">
+      <h3 id={`${id}-h`}>Microphone</h3>
       <label className="field">
         <span className="flabel">Microphone</span>
         <select value={known ? micId : ''} onChange={(e) => choose(e.target.value)} aria-describedby={`${id}-hint`}>
@@ -116,7 +113,7 @@ export function MicPanel({ micId, onMic }: Props) {
           : 'A headset microphone is best in a noisy room. Names show after the first test.'}
       </p>
       <div className="mic-test">
-        <button onClick={() => void test()} disabled={testing}>
+        <button type="button" onClick={() => void test()} disabled={testing}>
           {testing ? 'Testing…' : 'Test microphone'}
         </button>
         <div className={`mic-meter${testing ? ' on' : ''}`} aria-hidden="true">

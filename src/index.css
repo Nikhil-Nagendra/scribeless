@@ -451,6 +451,12 @@ input[type='checkbox'][role='switch']:disabled {
   border-radius: var(--r-lg);
   background: var(--surface-2);
 }
+fieldset.toggles {
+  min-width: 0;
+}
+fieldset.toggles > legend {
+  padding: 0 var(--s2);
+}
 .toggle {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
@@ -1353,23 +1359,65 @@ kbd {
 /* ============================================================
    Wide screens: use the width, scroll less
    ============================================================ */
-.setup-cols {
-  display: grid;
-  gap: 0 var(--s5);
-  align-items: start;
+/* Setup: one column, in the order the helper works. */
+.setup {
+  max-width: 46rem;
+  margin: 0 auto;
 }
-.setup-cols > div > :first-child {
+.setup-flow > .card:first-child {
   margin-top: 0;
 }
-@media (min-width: 1100px) {
-  .setup-cols {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  }
+details.info.more {
+  margin: 0;
+  color: var(--fg);
+  font-size: var(--t-md);
 }
-@media (min-width: 1500px) {
-  .setup-cols {
-    grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
-  }
+details.info.more[open] {
+  padding-bottom: var(--s2);
+}
+/* Provider choice: two large radio cards. */
+.choice {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: var(--s3);
+  margin: var(--s2) 0 var(--s3);
+}
+.choice-opt {
+  position: relative;
+  display: grid;
+  gap: var(--s1);
+  padding: var(--s3) var(--s4) var(--s3) calc(var(--s4) + 1.75rem);
+  border: 2px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--surface-2);
+  cursor: pointer;
+}
+.choice-opt.on {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.choice-opt:focus-within {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+.choice-opt input {
+  position: absolute;
+  left: var(--s3);
+  top: calc(var(--s3) + 0.15rem);
+  width: 1.15rem;
+  height: 1.15rem;
+  margin: 0;
+  accent-color: var(--accent);
+}
+.choice-t {
+  font-weight: 700;
+}
+.choice-d {
+  font-size: var(--t-sm);
+  color: var(--muted);
+}
+.hint.error {
+  color: var(--rec);
 }
 .rulegrid {
   list-style: none;

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { asPiperVoiceId, PIPER_VOICES, piperConfigUrl, piperHint, piperModelUrl, piperVoiceForLang, pickSpeakerId, speakerFeed } from './piper-voices';
-import { INDIC_VOICES, migrateSettings, normalizeIndicVoice } from './instance';
+import { INDIC_VOICES, migrateSettings, normalizeIndicVoice, usesSarvam } from './instance';
+import { normalizeSarvamSpeaker, packChunks, SARVAM_SPEAKERS } from './sarvam';
 import { splitText } from './tts-text';
 
 describe('Piper voice table', () => {
@@ -67,5 +68,46 @@ describe('Indian-language voice setting', () => {
 describe('Hindi sentence split', () => {
   it('ends a part at the danda', () => {
     expect(splitText('मेरा नाम सागर है। आप कैसे हैं।')).toEqual(['मेरा नाम सागर है।', 'आप कैसे हैं।']);
+  });
+});
+
+describe('Sarvam speaker setting', () => {
+  it('keeps a known Bulbul v3 speaker and gives priya for anything else', () => {
+    expect(SARVAM_SPEAKERS).toHaveLength(37);
+    expect(normalizeSarvamSpeaker('kavya')).toBe('kavya');
+    expect(normalizeSarvamSpeaker('Kavya')).toBe('priya');
+    expect(normalizeSarvamSpeaker(undefined)).toBe('priya');
+    expect(migrateSettings({}).sarvamSpeaker).toBe('priya');
+    expect(migrateSettings({ sarvamSpeaker: 'shubh' }).sarvamSpeaker).toBe('shubh');
+    expect(migrateSettings({ sarvamSpeaker: 'old' as never }).sarvamSpeaker).toBe('priya');
+  });
+});
+
+describe('Speech provider setting', () => {
+  it('is Scribeless by default, and Sarvam when an old version used Sarvam', () => {
+    expect(migrateSettings({}).provider).toBe('scribeless');
+    expect(migrateSettings({ provider: 'sarvam' }).provider).toBe('sarvam');
+    expect(migrateSettings({ sttEngine: 'sarvam' } as never).provider).toBe('sarvam');
+    const old = migrateSettings({ indicVoice: 'sarvam' as never });
+    expect(old.provider).toBe('sarvam');
+    expect(old.indicVoice).toBe('auto');
+    expect('sttEngine' in migrateSettings({ sttEngine: 'local' } as never)).toBe(false);
+  });
+  it('uses Sarvam only with a key', () => {
+    expect(usesSarvam(migrateSettings({ provider: 'sarvam' }))).toBe(false);
+    expect(usesSarvam(migrateSettings({ provider: 'sarvam', sarvamKey: 'k' }))).toBe(true);
+    expect(usesSarvam(migrateSettings({ provider: 'scribeless', sarvamKey: 'k' }))).toBe(false);
+  });
+});
+
+describe('Sarvam voice pieces', () => {
+  it('joins sentences up to the limit and loses no text', () => {
+    expect(packChunks(['One.', 'Two.', 'Three.'], 10)).toEqual(['One. Two.', 'Three.']);
+    expect(packChunks(['Short.'], 500)).toEqual(['Short.']);
+    expect(packChunks(['', '  '], 500)).toEqual([]);
+    const long = 'word '.repeat(300).trim();
+    const out = packChunks([long, 'End.'], 500);
+    expect(out.every((c) => c.length <= 500)).toBe(true);
+    expect(out.join(' ')).toBe(`${long} End.`);
   });
 });

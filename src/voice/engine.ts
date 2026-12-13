@@ -1,12 +1,12 @@
 // Voice engine. It owns the speech-to-text and text-to-speech workers.
 import { isParakeet, type MmsResponse, type SttModelId, type SttResponse, type TtsResponse } from './types';
 import type { Lang } from '../lib/i18n';
-import { sarvamSpeak } from './sarvam';
+import { DEFAULT_SARVAM_SPEAKER, packChunks, sarvamSpeak, type SarvamSpeaker } from './sarvam';
 import { KOKORO_DEFAULT_VOICE, KOKORO_INDIAN_VOICE, type TtsEngine } from './engines';
 import { piperVoiceForLang, type PiperVoiceId } from './piper-voices';
 import { spellNumbers } from '../lib/numwords';
 import { localizeLatin } from '../lib/latin';
-import { PAUSE, pauseAfter, splitTimed } from './tts-text';
+import { PAUSE, pauseAfter, splitText, splitTimed } from './tts-text';
 
 
 export type Progress = { loaded: number; total: number };
@@ -186,8 +186,11 @@ export class Speaker {
   private kokoroVoices = new Set<string>();
   private preferGpu = true;
   engine: TtsEngine = 'kokoro';
-  indicEngine: 'auto' | 'mms' | 'piper' | 'system' | 'sarvam' = 'auto';
+  indicEngine: 'auto' | 'mms' | 'piper' | 'system' = 'auto';
+  /** Sarvam speaks every language. The local voices are the backup. */
+  sarvam = false;
   sarvamKey = '';
+  sarvamSpeaker: SarvamSpeaker = DEFAULT_SARVAM_SPEAKER;
   lang: Lang = 'en';
   voice = 'af_heart';
   rate = 1;
@@ -425,16 +428,34 @@ export class Speaker {
     this.onSpeaking?.(true);
     try {
       const lang = this.lang;
-      if (lang !== 'en' && this.indicEngine === 'sarvam' && this.sarvamKey) {
+      let rest = clean;
+      if (this.sarvam && this.sarvamKey) {
+        // Sentence pieces: the next piece downloads while this one plays.
+        const chunks = packChunks(splitText(clean));
+        const fetchWav = (i: number) => {
+          const p = sarvamSpeak(chunks[i], lang, this.sarvamKey, this.rate, this.sarvamSpeaker);
+          p.catch(() => undefined);
+          return p;
+        };
+        let i = 0;
         try {
-          await this.playWav(await sarvamSpeak(clean, lang, this.sarvamKey, this.rate), token);
+          let next = fetchWav(0);
+          for (; i < chunks.length; i++) {
+            const wav = await next;
+            if (i + 1 < chunks.length) next = fetchWav(i + 1);
+            if (token !== this.token) return;
+            await this.playWav(wav, token);
+            if (token !== this.token) return;
+          }
           return;
         } catch (e) {
+          // The local voice says what Sarvam did not.
           console.warn('Sarvam voice failed; using local voice', e);
           if (token !== this.token) return;
+          rest = chunks.slice(i).join(' ');
         }
       }
-      const segs = lang === 'en' ? [{ text: clean, indic: false }] : splitScripts(clean);
+      const segs = lang === 'en' ? [{ text: rest, indic: false }] : splitScripts(rest);
       for (const [i, seg] of segs.entries()) {
         if (token !== this.token) return;
         if (!seg.indic) await this.sayEnglish(seg.text, token);
@@ -481,7 +502,7 @@ export class Speaker {
 
   private useMms(lang: Lang): boolean {
     if (!this.mmsReady.has(lang)) return false;
-    if (this.indicEngine === 'mms' || this.indicEngine === 'sarvam') return true;
+    if (this.indicEngine === 'mms' || this.sarvam) return true;
     return this.indicEngine === 'auto' && !hasSystemVoice(lang);
   }
 
