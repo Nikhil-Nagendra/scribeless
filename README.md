@@ -67,7 +67,6 @@ You:  अगला प्रश्न          -> a command: goes to question 2
    | soft low blip | the app hears you |
    | falling two notes | got it — writing now |
 
-   **Barge-in:** if the student starts talking while the app speaks, the app stops speaking at once and listens. (Best with a headset; it can be turned off.)
    **No waiting:** the speech model starts downloading when the page opens. After Start, the conversation begins at once and the model finishes loading during the welcome. Later visits load from the browser cache.
 2. **Transcribe.** Open-source Whisper runs in the browser (WebGPU or WebAssembly). For each language the app picks the best model:
 

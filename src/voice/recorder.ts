@@ -359,37 +359,6 @@ export class Recorder {
   }
 
   /**
-   * Watch the microphone while the app speaks. Call onLoud when the student talks over the voice
-   * (loud for minMs). Echo cancellation removes most of our own voice; the threshold is high for the rest.
-   */
-  watch(o: { signal: AbortSignal; onLoud: () => void; minMs?: number }) {
-    if (!this.ctx || this.frameHook || this.active) return;
-    const frameMs = (1024 / this.ctx.sampleRate) * 1000;
-    const floor = this.floor ?? 0.004;
-    const on = Math.max(0.05, floor * 8);
-    let loud = 0;
-    const hook = (buf: Float32Array) => {
-      let s = 0;
-      for (let i = 0; i < buf.length; i++) s += buf[i] * buf[i];
-      const rms = Math.sqrt(s / buf.length);
-      loud = rms > on ? loud + 1 : Math.max(0, loud - 1);
-      if (loud * frameMs >= (o.minMs ?? 300)) {
-        stop();
-        o.onLoud();
-      }
-    };
-    const stop = () => {
-      if (this.frameHook === hook) this.frameHook = null;
-    };
-    this.frameHook = hook;
-    o.signal.addEventListener('abort', stop, { once: true });
-  }
-
-  get listening() {
-    return this.frameHook !== null;
-  }
-
-  /**
    * Hands-free take. Wait for speech, record it, and stop after a pause.
    * Returns null when no speech came, or when the signal aborts.
    */
