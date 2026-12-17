@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { COMMANDS, COMMAND_SAY, commandHelpText, matchCommand, type Command } from './commands';
+import { COMMANDS, COMMAND_SAY, commandHelpText, matchCommand, spokenQuestionNumber, type Command } from './commands';
 import type { Lang } from './i18n';
 
 const strict = (s: string) => matchCommand(s, { strict: true })?.command ?? null;
@@ -144,5 +144,19 @@ describe('command phrase tables', () => {
     expect(commandHelpText()).toContain('Say "next question". Goes to the next question.');
     expect(commandHelpText('hi')).toContain('अगला प्रश्न');
     expect(commandHelpText('ta')).toContain('அடுத்த கேள்வி');
+  });
+});
+
+describe('spokenQuestionNumber (reply to "which question?")', () => {
+  it('reads a bare number, a number word, or a full go-to phrase', () => {
+    expect(spokenQuestionNumber('3')).toBe(3);
+    expect(spokenQuestionNumber('three')).toBe(3);
+    expect(spokenQuestionNumber('question 4')).toBe(4);
+    expect(spokenQuestionNumber('go to question 2')).toBe(2);
+    expect(spokenQuestionNumber('तीन')).toBe(3);
+  });
+  it('gives nothing for a no or a long sentence', () => {
+    expect(spokenQuestionNumber('no')).toBeUndefined();
+    expect(spokenQuestionNumber('the answer is that there were 3 kings in the story')).toBeUndefined();
   });
 });

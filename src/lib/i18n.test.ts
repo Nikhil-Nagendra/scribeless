@@ -31,7 +31,7 @@ describe('message tables', () => {
     expect(t('en', 'questionIntro', { n: 2, total: 10 })).toBe('Question 2 of 10.');
     expect(t('en', 'thanks', { name: 'Asha' })).toBe('Thank you, Asha.');
     expect(t('hi', 'questionIntro', { n: 2, total: 10 })).toBe('10 में से प्रश्न 2।');
-    expect(t('en', 'confirmFinish', { answered: 3, total: 5 })).toContain('3 of 5');
+    expect(t('en', 'unansweredList', { answered: 3, total: 5, list: 'question 4' })).toContain('3 of 5');
   });
   it('falls back to English for a missing key', () => {
     const saved = MESSAGES.ta.ready;

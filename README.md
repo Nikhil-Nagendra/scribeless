@@ -119,7 +119,7 @@ You:  अगला प्रश्न          -> a command: goes to question 2
 | "maths mode" / "text mode" | All speech is maths / say "math … end math" around maths |
 | "how much time" | Time left |
 | "help" | Lists the commands |
-| "finish exam" | Asks "are you sure?" — say yes or no |
+| "finish exam" | Says which questions have no answer, then asks once: finish? Yes finishes. No asks "which question?" and goes to the number you say. "Go to question 3" also works. Silence keeps going |
 
 ### Optional keys
 

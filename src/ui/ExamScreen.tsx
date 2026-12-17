@@ -4,7 +4,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { escapeLatexText, formatTranscript } from '../lib/math';
 import { speakPieces, speakQuestion } from './speech';
-import { matchCommand, type CommandMatch } from '../lib/commands';
+import { matchCommand, spokenQuestionNumber, type CommandMatch } from '../lib/commands';
 import { matchChoice, matchTrueFalse, optionLetter } from '../lib/options';
 import { endWithMark, onlySpokenMark } from '../lib/punctuation';
 import { ui } from '../lib/ui-text';
@@ -123,23 +123,6 @@ export function ExamScreen({ session, update, onFinish }: Props) {
     await readQuestion(true);
   };
 
-  /** Hear a yes or no. Returns null after two tries with no clear answer. */
-  const hearYesNo = async (prompt: string): Promise<boolean | null> => {
-    for (let i = 0; i < 2; i++) {
-      // A click (another question, a button) asked for something else. Stop asking.
-      if (pending.current) return null;
-      await say(prompt);
-      const h = await turns.hear({ silenceMs: 1200 });
-      if (pending.current) return null;
-      if (!h?.text) continue;
-      log({ who: 'you', text: h.text });
-      const c = matchCommand(h.text)?.command;
-      if (c === 'yes') return true;
-      if (c === 'no') return false;
-    }
-    return null;
-  };
-
   /** The last undo or clear that removed more than one part. "put back" restores all of them. */
   const lastBulk = useRef<{ q: string; n: number } | null>(null);
 
@@ -223,9 +206,9 @@ export function ExamScreen({ session, update, onFinish }: Props) {
   };
 
   /**
-   * Before finishing, name the questions with no answer and offer each one in turn:
-   * "Do you want to go to question 2?" Yes goes there. No offers the next one.
-   * After the last one (or when all have answers), ask to finish.
+   * Before finishing, ask once: say how many questions have answers and which have none,
+   * then "Do you want to finish the exam?" Yes finishes. "Go to question 2" goes there.
+   * No asks which question to go to. Silence keeps the exam going: it never finishes by silence.
    */
   const askFinish = async (fromLast = false): Promise<void> => {
     const s = sref.current;
@@ -233,27 +216,46 @@ export function ExamScreen({ session, update, onFinish }: Props) {
     const missing = s.exam.questions.flatMap((q, i) => ((s.answers[q.id] ?? []).some((p) => p.status === 'done') ? [] : [i + 1]));
     const answered = total - missing.length;
     const intro = fromLast ? `${T('lastDone')} ` : '';
-    if (!missing.length) await say(`${intro}${T('allAnswered', { total })}`);
-    else {
+    let summary = T('allAnswered', { total });
+    if (missing.length) {
       const nums = missing.length === 1 ? `${missing[0]}` : `${missing.slice(0, -1).join(', ')} ${T('andWord')} ${missing.at(-1)}`;
       const list = `${T(missing.length === 1 ? 'questionWord' : 'questionsWord')} ${nums}`;
-      await say(`${intro}${T('unansweredList', { answered, total, list })}`);
+      summary = T('unansweredList', { answered, total, list });
       addLog('unanswered', missing.join(','));
-      for (const n of missing) {
-        const yes = await hearYesNo(T('askGoTo', { n }));
-        if (yes) return go(n - 1);
-        // No answer at all: stay where we are, do not finish by silence.
-        if (yes === null) return say(T('continueExam'));
-      }
     }
     for (let i = 0; i < 2; i++) {
-      await say(T('confirmFinish', { answered, total: s.exam.questions.length }));
+      // A click (another question, a button) asked for something else. Stop asking.
+      if (pending.current) return;
+      // The first time, give the summary too. A second try only asks again.
+      await say(i === 0 ? `${intro}${summary} ${T('finishAsk')}` : T('finishAsk'));
       const h = await turns.hear({ silenceMs: 1200 });
+      if (pending.current) return;
       if (!h?.text) continue;
       log({ who: 'you', text: h.text });
-      const c = matchCommand(h.text)?.command;
+      const m = matchCommand(h.text);
+      const c = m?.command;
       if (c === 'yes' || c === 'finish') return finishNow();
-      if (c === 'no') break;
+      if (c === 'goto' && m) return runCommand(m);
+      if (c === 'no') return askWhichQuestion();
+    }
+    await say(T('continueExam'));
+  };
+
+  /** After "no" to finishing: ask which question to go to, and go there. Silence keeps the exam where it is. */
+  const askWhichQuestion = async (): Promise<void> => {
+    const total = sref.current.exam.questions.length;
+    for (let i = 0; i < 2; i++) {
+      if (pending.current) return;
+      await say(T('whichQuestion'));
+      const h = await turns.hear({ silenceMs: 1200 });
+      if (pending.current) return;
+      if (!h?.text) continue;
+      log({ who: 'you', text: h.text });
+      const n = spokenQuestionNumber(h.text);
+      if (n !== undefined && n >= 1 && n <= total) return go(n - 1);
+      if (n !== undefined) await say(T('noSuchQuestion', { n }));
+      // "No" again: the student wants to stay here.
+      else if (matchCommand(h.text)?.command === 'no') break;
     }
     await say(T('continueExam'));
   };

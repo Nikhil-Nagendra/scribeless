@@ -424,6 +424,19 @@ export function matchCommand(raw: string, opts?: { strict?: boolean }): CommandM
   return matchKeywords(canon);
 }
 
+/**
+ * The question number in a reply to "Which question do you want to go to?".
+ * Accepts "go to question 3", "question three", "3", "three", or the number in an Indian language.
+ * Only for that reply: a plain number in an answer is never read as a command.
+ */
+export function spokenQuestionNumber(raw: string): number | undefined {
+  const m = matchCommand(raw);
+  if (m?.command === 'goto') return m.n;
+  const ws = speechWords(raw);
+  if (!ws.length || ws.length > 4) return undefined;
+  return questionNumber(canonWords(ws));
+}
+
 /** Spoken list of commands, for help and the guide. */
 export function commandHelpText(lang: Lang = 'en'): string {
   if (lang === 'en') return COMMANDS.map((c) => `Say "${c.say}". ${c.does}`).join(' ');
