@@ -1,5 +1,5 @@
 // Voice engine. It owns the speech-to-text and text-to-speech workers.
-import { isParakeet, type MmsResponse, type SttModelId, type SttResponse, type TtsResponse } from './types';
+import { isConformer, isParakeet, type MmsResponse, type SttModelId, type SttResponse, type TtsResponse } from './types';
 import type { Lang } from '../lib/i18n';
 import { DEFAULT_SARVAM_SPEAKER, packChunks, sarvamSpeak, type SarvamSpeaker } from './sarvam';
 import { KOKORO_DEFAULT_VOICE, KOKORO_INDIAN_VOICE, type TtsEngine } from './engines';
@@ -11,9 +11,12 @@ import { PAUSE, pauseAfter, splitSpeech, splitText, splitTimed } from './tts-tex
 
 export type Progress = { loaded: number; total: number };
 
+type SttKind = 'whisper' | 'parakeet' | 'conformer';
+const sttKind = (id: SttModelId): SttKind => (isParakeet(id) ? 'parakeet' : isConformer(id) ? 'conformer' : 'whisper');
+
 export class SttClient {
   private worker: Worker;
-  private parakeet = false;
+  private kind: SttKind = 'whisper';
   private nextId = 1;
   private pending = new Map<number, { resolve: (t: { text: string; ms: number; unclear?: boolean }) => void; reject: (e: Error) => void }>();
   private queue: Promise<unknown> = Promise.resolve();
@@ -23,15 +26,18 @@ export class SttClient {
   private loadWaiter: { resolve: () => void; reject: (e: Error) => void } | null = null;
 
   constructor() {
-    this.worker = this.spawn(false);
+    this.worker = this.spawn('whisper');
   }
 
-  /** Whisper and Parakeet use two workers with the same messages. Only one runs at a time. */
-  private spawn(parakeet: boolean): Worker {
-    this.parakeet = parakeet;
-    const worker = parakeet
-      ? new Worker(new URL('./parakeet.worker.ts', import.meta.url), { type: 'module' })
-      : new Worker(new URL('./stt.worker.ts', import.meta.url), { type: 'module' });
+  /** Whisper, Parakeet and IndicConformer use three workers with the same messages. Only one runs at a time. */
+  private spawn(kind: SttKind): Worker {
+    this.kind = kind;
+    const worker =
+      kind === 'parakeet'
+        ? new Worker(new URL('./parakeet.worker.ts', import.meta.url), { type: 'module' })
+        : kind === 'conformer'
+          ? new Worker(new URL('./conformer.worker.ts', import.meta.url), { type: 'module' })
+          : new Worker(new URL('./stt.worker.ts', import.meta.url), { type: 'module' });
     worker.onmessage = (e: MessageEvent<SttResponse>) => {
       const m = e.data;
       if (m.type === 'progress') this.onProgress?.(m);
@@ -67,12 +73,12 @@ export class SttClient {
       new Promise<void>((resolve, reject) => {
         this.loadWaiter = { resolve, reject };
         // Change worker when the model kind changes. This frees the memory of the old model.
-        if (isParakeet(model) !== this.parakeet) {
+        if (sttKind(model) !== this.kind) {
           this.worker.terminate();
           for (const p of this.pending.values()) p.reject(new Error('Speech model changed'));
           this.pending.clear();
           this.model = null;
-          this.worker = this.spawn(!this.parakeet);
+          this.worker = this.spawn(sttKind(model));
         }
         this.worker.postMessage({ type: 'load', model, preferGpu });
       });

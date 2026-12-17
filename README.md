@@ -77,7 +77,7 @@ You:  अगला प्रश्न          -> a command: goes to question 2
    | English (India) | Whisper small.en + Indian-names prompt | "My name is Sagar." (without the prompt: "Saga"), ~0.9 s |
    | Hindi | Whisper small Hindi (vasista22, IIT Madras) | "मेरा नाम सागर है", full science sentence exact, 1–3 s |
    | Kannada | Whisper base Kannada (vasista22, IIT Madras) | "ಮುಂದಿನ ಪ್ರಶ್ನೆ" exact, ~0.6 s |
-   | Tamil | Whisper small + Tamil-script prompt | "என் பெயர் சாகர." ~1 s |
+   | Tamil | AI4Bharat IndicConformer Tamil (runs in the browser, about 200 MB). Whisper small is the other choice | On FLEURS test clips the word error rate is 22.7%, against 74.8% for Whisper small. About 0.1x real time on one thread |
    | Telugu | Whisper base Telugu (IIT Madras fine-tune, converted to ONNX by us and served by this site) | "నా పేరు సాగర్." exact, ~1 s; a 24 s history answer near-exact. Works without a GPU |
 
    Whisper gets a **context prompt** (the question text, and Indian names during sign-in), so it spells "Sagar", "photosynthesis" or "Lakshmi" correctly. The prompt is never written into the answer.
@@ -89,6 +89,7 @@ You:  अगला प्रश्न          -> a command: goes to question 2
 | Part | Tool | Licence |
 | --- | --- | --- |
 | Speech-to-text | Whisper large-v3-turbo / small / base (OpenAI); Hindi, Kannada, Telugu fine-tunes by vasista22 / IIT Madras (ONNX) | MIT / Apache-2.0 |
+| Speech-to-text (Hindi, Kannada, Tamil, Telugu) | AI4Bharat IndicConformer, int8 ONNX files from [parismitaglobalsolutions/indicconformer-sherpa-onnx](https://huggingface.co/parismitaglobalsolutions/indicconformer-sherpa-onnx) (about 200 MB per language; the revision is pinned). The default for Tamil. An option for the other three. The audio features come from `nemo80.onnx` (from the Python package onnx-asr), served by this site from `public/models/scribeless/nemo80` | AI4Bharat model MIT; the ONNX export repo Apache-2.0; onnx-asr MIT. Attribution: model by AI4Bharat, int8 export by parismitaglobalsolutions, preprocessor by onnx-asr (istupakov). |
 | Speech-to-text (English, optional) | NVIDIA Parakeet TDT 0.6B v2, int8 ONNX files from [istupakov/parakeet-tdt-0.6b-v2-onnx](https://huggingface.co/istupakov/parakeet-tdt-0.6b-v2-onnx) (about 670 MB). The helper chooses it on the setup page. Not the default. Decoding code ported from the Python package onnx-asr (MIT) | **CC-BY-4.0**. Attribution: model by NVIDIA, ONNX conversion by istupakov. |
 | Text-to-speech | Kokoro-82M (English, and its Hindi voice `hf_alpha` for Indian-accent English); MMS-TTS hin/kan/tam/tel (Indian languages) | Apache-2.0 / CC-BY-NC-4.0 |
 | Text-to-speech (Indian English) | Piper `en_IN-spicor` voice from [navgurukul-ai-labs/text-to-speech-en-IN-piper](https://huggingface.co/navgurukul-ai-labs/text-to-speech-en-IN-piper); espeak-ng phonemizer (`@diffusionstudio/piper-wasm`, MIT build of espeak-ng, GPL-3.0 code) | **AGPL-3.0** (model card). The project owner accepted this licence for this voice. Source stays open and linked here. |
@@ -196,7 +197,7 @@ docs/              pitch deck
 
 - Spoken maths rules are English only. Answers in Indian languages are written as text.
 - The Hindi, Kannada, Tamil and Telugu prompts were written by the team and need review by native-speaker teachers.
-- Accuracy for Tamil without a graphics card is lower (Whisper small). Sarvam or a GPU helps.
+- Tamil uses AI4Bharat IndicConformer by default. It is much more accurate than Whisper small, but it writes numbers as words (for example "நாற்பது", not "40"). The Hindi, Kannada and Telugu versions are an option on the setup page; they are about as accurate as the Whisper models. Each model is about 200 MB and downloads on first use.
 - The Telugu model (`public/models/scribeless/whisper-telugu-base`, about 160 MB) is in this repository, because no browser-ready copy is on Hugging Face. We converted `vasista22/whisper-telugu-base` (Apache-2.0) with `optimum-cli export onnx` and 8-bit quantization of the decoder. It sometimes writes ప్రశ్న as ప్రచ్ఛన; the command words accept both.
 - Long answers in Indian languages are cut into pieces of about 10 s at pauses. Whisper writes many tokens per word in these scripts, and without the cut it stopped before the end of a long answer.
 - The Hindi model sometimes leaves out numbers said inside a long sentence ("उन्नीस सौ सैंतालीस"). A number said alone is correct. Read-back lets the student hear this and say it again.

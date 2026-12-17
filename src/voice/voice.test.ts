@@ -79,7 +79,7 @@ describe('speech model choice', () => {
   });
   it('picks the models that passed our clip tests', () => {
     expect(defaultSttModel('en', true)).toBe('onnx-community/whisper-small.en');
-    expect(defaultSttModel('ta', true)).toBe('onnx-community/whisper-small');
+    expect(defaultSttModel('ta', true)).toBe('ai4bharat/indicconformer-ta');
     expect(defaultSttModel('te', true)).toBe('scribeless/whisper-telugu-base');
     expect(defaultSttModel('te', false)).toBe('scribeless/whisper-telugu-base');
   });
