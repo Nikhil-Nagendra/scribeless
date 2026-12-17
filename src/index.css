@@ -1560,3 +1560,10 @@ a.button.primary {
 .tfbtns { display: flex; gap: 0.75rem; margin-top: 0.75rem; }
 .tfbtns button { font: inherit; font-size: 1.1rem; padding: 0.5rem 1.4rem; border-radius: 8px; cursor: pointer; text-transform: capitalize; }
 .tfbtns button.chosen { outline: 3px solid #f08a24; }
+
+/* Admin: "This device" card. */
+.advice { list-style: none; margin: 0.75rem 0 0; padding: 0; display: grid; gap: 0.75rem; }
+.advice p { margin: 0; }
+.advice-warn { border-left: 4px solid #f08a24; padding-left: 0.75rem; }
+.cmd { display: flex; gap: 0.5rem; align-items: flex-start; margin-top: 0.4rem; }
+.cmd code { flex: 1; white-space: pre-wrap; overflow-wrap: anywhere; padding: 0.4rem 0.6rem; border-radius: 6px; background: rgba(127, 127, 127, 0.15); }

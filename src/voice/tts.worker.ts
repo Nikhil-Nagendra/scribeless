@@ -40,26 +40,47 @@ async function load(preferGpu: boolean, voice = 'af_heart') {
   post({ type: 'ready', device: deviceUsed });
 }
 
+// A real adapter check. Having navigator.gpu is not enough: the driver can be missing.
+async function hasWebGpu(): Promise<boolean> {
+  const gpu = (navigator as Navigator & { gpu?: { requestAdapter(): Promise<unknown | null> } }).gpu;
+  if (!gpu) return false;
+  try {
+    return !!(await gpu.requestAdapter());
+  } catch {
+    return false;
+  }
+}
+
 async function loadModel(preferGpu: boolean) {
   // On a GPU, use the full model (fast). On the processor, use the small 8-bit model (about 90 MB).
-  const device = preferGpu && 'gpu' in navigator ? 'webgpu' : 'wasm';
+  let device: 'webgpu' | 'wasm' = preferGpu && (await hasWebGpu()) ? 'webgpu' : 'wasm';
   const files = new Map<string, { loaded: number; total: number }>();
-  tts = await KokoroTTS.from_pretrained(MODEL, {
-    dtype: device === 'webgpu' ? 'fp32' : 'q8',
-    device,
-    progress_callback: (p: { status: string; file?: string; loaded?: number; total?: number }) => {
-      if (p.status === 'progress' && p.file) {
-        files.set(p.file, { loaded: p.loaded ?? 0, total: p.total ?? 0 });
-        let loaded = 0;
-        let total = 0;
-        for (const f of files.values()) {
-          loaded += f.loaded;
-          total += f.total;
+  const open = (d: 'webgpu' | 'wasm') =>
+    KokoroTTS.from_pretrained(MODEL, {
+      dtype: d === 'webgpu' ? 'fp32' : 'q8',
+      device: d,
+      progress_callback: (p: { status: string; file?: string; loaded?: number; total?: number }) => {
+        if (p.status === 'progress' && p.file) {
+          files.set(p.file, { loaded: p.loaded ?? 0, total: p.total ?? 0 });
+          let loaded = 0;
+          let total = 0;
+          for (const f of files.values()) {
+            loaded += f.loaded;
+            total += f.total;
+          }
+          post({ type: 'progress', loaded, total });
         }
-        post({ type: 'progress', loaded, total });
-      }
-    },
-  } as never);
+      },
+    } as never);
+  try {
+    tts = await open(device);
+  } catch (err) {
+    if (device !== 'webgpu') throw err;
+    // The graphics card failed to load the model. Try once more on the processor.
+    device = 'wasm';
+    files.clear();
+    tts = await open(device);
+  }
   const check = (tts as unknown as { _validate_voice(v: string): string })._validate_voice.bind(tts);
   (tts as unknown as { _validate_voice(v: string): string })._validate_voice = (v) => (EXTRA_VOICE.test(v) ? 'b' : check(v));
   deviceUsed = device;

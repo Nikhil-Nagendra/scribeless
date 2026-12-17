@@ -4,6 +4,7 @@ import 'katex/dist/katex.min.css';
 import './index.css';
 import App from './App.tsx';
 import { registerServiceWorker } from './pwa/offline';
+import { probeGpu } from './lib/device';
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
@@ -12,6 +13,8 @@ createRoot(document.getElementById('root')!).render(
 );
 
 registerServiceWorker();
+// Check early for a real graphics adapter. hasWebGpu() uses the result.
+void probeGpu();
 
 // Test hook for development only. It is not in production builds.
 if (import.meta.env.DEV) {

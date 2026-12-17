@@ -4,6 +4,7 @@ import { useEffect, useId, useState, type CSSProperties, type ReactNode } from '
 import { SAMPLE_EXAMS } from '../exam/sample';
 import { parseExam, type Exam } from '../exam/types';
 import { LANGS, langInfo, type Lang } from '../lib/i18n';
+import { BROWSER_NAMES, OS_NAMES, deviceAdvice, deviceReport, probeGpu, type Advice, type DeviceReport } from '../lib/device';
 import { modelsFor } from '../voice/types';
 import { KOKORO_VOICES, hasWebGpu, sttModelFor, type Settings } from '../voice/instance';
 import { TTS_ENGINES } from '../voice/engines';
@@ -65,9 +66,73 @@ function Slider(p: { label: string; value: number; show: string; spoken: string;
   );
 }
 
+const LEVEL_LABEL: Record<Advice['level'], string> = { ok: 'OK', warn: 'Needs attention', info: 'Note' };
+
+/** The facts about this computer and browser, with the exact fix for each problem. */
+function DeviceCard() {
+  const [report, setReport] = useState<DeviceReport | null>(null);
+  const [copied, setCopied] = useState('');
+  useEffect(() => {
+    let live = true;
+    deviceReport().then((r) => live && setReport(r), () => undefined);
+    return () => {
+      live = false;
+    };
+  }, []);
+  const copy = (id: string, text: string) => {
+    navigator.clipboard?.writeText(text).then(
+      () => {
+        setCopied(id);
+        setTimeout(() => setCopied(''), 1500);
+      },
+      () => undefined,
+    );
+  };
+  return (
+    <section aria-labelledby="dev" className="card">
+      <h2 id="dev">This device</h2>
+      {!report ? (
+        <p className="hint" aria-live="polite">
+          Checking this device…
+        </p>
+      ) : (
+        <>
+          <p className="chips">
+            <span className="chip">{OS_NAMES[report.os]}</span>
+            <span className="chip">{BROWSER_NAMES[report.browser]}</span>
+          </p>
+          <ul className="advice">
+            {deviceAdvice(report).map((a) => (
+              <li key={a.id} className={`advice-${a.level}`}>
+                <p>
+                  <strong>{LEVEL_LABEL[a.level]}:</strong> {a.title}
+                </p>
+                {a.fix && <p className="hint">{a.fix}</p>}
+                {a.command && (
+                  <div className="cmd">
+                    <code>{a.command}</code>
+                    <button type="button" onClick={() => copy(a.id, a.command!)}>
+                      {copied === a.id ? 'Copied' : 'Copy'}
+                    </button>
+                  </div>
+                )}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </section>
+  );
+}
+
 export function Admin({ settings, onSettings, exam, onExam }: Props) {
   const [examError, setExamError] = useState('');
   const { prog, voiceProg } = usePreload(settings);
+  // hasWebGpu() gives the real answer after the early probe. Draw again when the probe is done.
+  const [, probed] = useState(false);
+  useEffect(() => {
+    void probeGpu().then(() => probed(true));
+  }, []);
   const gpu = hasWebGpu();
   const [keyState, setKeyState] = useState<KeyCheck | 'checking' | null>(null);
   const sarvam = settings.provider === 'sarvam';
@@ -146,6 +211,8 @@ export function Admin({ settings, onSettings, exam, onExam }: Props) {
       </header>
 
       <div className="setup-flow">
+        <DeviceCard />
+
         <section aria-labelledby="ex" className="card">
           <h2 id="ex">
             <span className="num" aria-hidden="true">1</span>
@@ -298,7 +365,7 @@ export function Admin({ settings, onSettings, exam, onExam }: Props) {
               <div className="toggles">
                 <Toggle
                   label="Use the graphics card (WebGPU)"
-                  hint={gpu ? 'Found on this device.' : 'Not found on this device.'}
+                  hint={gpu ? 'Found on this device.' : 'Not found on this device. The processor is used, which is slower.'}
                   checked={settings.preferGpu}
                   onChange={(v) => set('preferGpu', v)}
                 />

@@ -4,6 +4,7 @@ import { Recorder } from './recorder';
 import { defaultSttModel, STT_MODELS, type SttModelId } from './types';
 import { normalizeEngine, type TtsEngine } from './engines';
 import type { Lang } from '../lib/i18n';
+import { gpuProbeResult } from '../lib/device';
 import { DEFAULT_SARVAM_SPEAKER, normalizeSarvamSpeaker, type SarvamSpeaker } from './sarvam';
 
 export const recorder = new Recorder();
@@ -64,7 +65,10 @@ export const KOKORO_VOICES: { id: string; label: string }[] = [
 
 const KEY = 'scribeless.settings.v2';
 
+/** Sync. Before probeGpu() has finished, it only checks that the API exists. After that, it is the real answer. */
 export function hasWebGpu(): boolean {
+  const probed = gpuProbeResult();
+  if (probed) return probed.status === 'ok';
   return typeof navigator !== 'undefined' && 'gpu' in navigator;
 }
 

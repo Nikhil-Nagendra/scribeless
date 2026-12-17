@@ -147,6 +147,17 @@ The invigilator can download:
 - the answer sheet as LaTeX (`.tex`) or HTML (with MathML),
 - an **audit log** (`.json`): each part with the exact words heard, the LaTeX, the time, the model, and all removed parts and actions.
 
+## Works on
+
+Use Chrome, Edge, Brave or Chromium on Windows, macOS, Linux or ChromeOS. The admin page has a "This device" card. It checks your computer and shows the exact fix for any problem.
+
+- **Firefox and Safari:** they work, but Chrome or Edge is better. They lack WebGPU (fast models) and folder saving.
+- **Linux:** the models run on the processor if there is no graphics driver. To use the graphics card, install the Vulkan driver. Then start the browser with `--enable-unsafe-webgpu --enable-features=Vulkan`. Put the flags in `~/.config/chromium-flags.conf` or `~/.config/chrome-flags.conf`.
+- **Linux voices:** the backup voice is silent without a speech service. Install `speech-dispatcher` and `espeak-ng` (`sudo apt install ...`, `sudo pacman -S ...` or `sudo dnf install ...`). Then restart the browser.
+- **Windows:** if the graphics card is not found, update the browser and the graphics driver. Check `chrome://gpu`. For a voice, open Settings > Time & language > Speech and add one.
+- **macOS:** same graphics advice as Windows. For a voice, open System Settings > Accessibility > Spoken Content and choose a System voice.
+- **Brave:** to save to a folder, open `brave://flags/#file-system-access-api`, set it to Enabled, and relaunch.
+
 ## Accuracy
 
 - Use **Whisper small** or **large v3 turbo** for the best accuracy. They need more download and a faster device.
