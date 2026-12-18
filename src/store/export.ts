@@ -2,6 +2,7 @@
 import katex from 'katex';
 import { escapeLatexText } from '../lib/math';
 import type { Session } from './session';
+import { scoreMcq } from '../exam/score';
 
 const esc = (s: string) =>
   s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
@@ -85,6 +86,7 @@ h1{font-size:1.5rem;margin:0 0 .75rem}
 .alabel{font-size:.8rem;text-transform:uppercase;letter-spacing:.05em;color:#555;margin:.6rem 0 .2rem}
 .ans{margin:0 0 .4rem;white-space:pre-line}
 .none{color:#a00;font-weight:600;margin:0}
+.mark{font-size:.9rem;margin:.2rem 0 0}.mark.right{color:#065f2c}.mark.wrong{color:#a00}
 .part{display:flex;gap:.75rem;align-items:center;flex-wrap:wrap;margin:0 0 .5rem}
 .part p{flex:1 1 20rem}
 audio{height:2rem}
@@ -102,6 +104,8 @@ function partHtml(p: Session['answers'][string][number]) {
  * audio: part id -> file path. When given (the review page), each part gets a player.
  */
 function sheetHtml(s: Session, audio?: Record<string, string>): string {
+  const score = scoreMcq(s.exam, s.answers);
+  const marked = new Map(score?.items.map((m) => [m.id, m]));
   const body = s.exam.questions
     .map((q, i) => {
       const parts = (s.answers[q.id] ?? []).filter((p) => p.status === 'done');
@@ -117,7 +121,9 @@ function sheetHtml(s: Session, audio?: Record<string, string>): string {
             .join('\n')
         : '<p class="none">Not answered</p>';
       const marks = q.marks !== undefined ? `<span class="marks">${q.marks} ${q.marks === 1 ? 'mark' : 'marks'}</span>` : '';
-      return `<section class="q"><div class="qhead"><h2>Question ${i + 1}</h2>${marks}</div><p class="qtext">${renderQuestionHtml(q.text, 'mathml')}</p>${opts}<p class="alabel">Answer</p>${ans}</section>`;
+      const m = marked.get(q.id);
+      const mark = m ? `<p class="mark ${m.right ? 'right' : 'wrong'}">${m.right ? 'Right' : m.chosen ? 'Wrong' : 'Not answered'}. Correct answer: ${m.correct}.</p>` : '';
+      return `<section class="q"><div class="qhead"><h2>Question ${i + 1}</h2>${marks}</div><p class="qtext">${renderQuestionHtml(q.text, 'mathml')}</p>${opts}<p class="alabel">Answer</p>${ans}${mark}</section>`;
     })
     .join('\n');
   const title = `${esc(s.exam.title)} · ${esc(s.student.name || 'Candidate')}`;
@@ -127,6 +133,7 @@ function sheetHtml(s: Session, audio?: Record<string, string>): string {
 <dt>Date</dt><dd>${new Date(s.startedAt).toLocaleDateString('en-IN', { dateStyle: 'long' })}</dd><dt>Answered</dt><dd>${answeredCount(s)} of ${s.exam.questions.length}</dd>
 <dt>Started</dt><dd>${localTime(s.startedAt)}</dd><dt>Finished</dt><dd>${s.finishedAt ? localTime(s.finishedAt) : '-'}</dd>
 <dt>Time used</dt><dd>${timeUsed(s)}</dd><dt>Questions</dt><dd>${s.exam.questions.length}</dd>
+${score ? `<dt>MCQ score</dt><dd>${score.right} / ${score.total}</dd>` : ''}
 </dl></header>
 ${body}
 <footer>Written by voice with Scribeless. The words are the candidate's own, written exactly as spoken, with no corrections. Maths was formatted by fixed rules. The audio of every answer and the audit log are kept with this sheet.</footer>
@@ -173,6 +180,8 @@ export function toAudit(s: Session, audio: Record<string, string> = {}): string 
           parts.map((p) => ({ id: p.id, at: fmtTime(p.at), mode: p.mode, status: p.status, transcript: p.raw, latex: p.latex, model: p.model, seconds: p.seconds, warnings: p.warnings, audio: audio[p.id] ?? null })),
         ]),
       ),
+      // Multiple choice questions with an answer key, scored by the app. Null when the exam has none.
+      score: scoreMcq(s.exam, s.answers),
       removedParts: Object.fromEntries(Object.entries(s.removed ?? {}).map(([q, parts]) => [q, parts.map((p) => ({ ...p, audio: audio[p.id] ?? null }))])),
       log: s.log.map((l) => ({ ...l, t: fmtTime(l.t) })),
     },

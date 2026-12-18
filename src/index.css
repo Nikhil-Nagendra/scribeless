@@ -1547,6 +1547,27 @@ a.button.primary {
 .save-status:empty {
   display: none;
 }
+/* Multiple choice score at the end of the exam. Right and wrong also say it in words, not only in colour. */
+.score {
+  border: 1px solid var(--line);
+  border-radius: var(--r-xl);
+  background: var(--surface-2);
+  padding: var(--s4);
+  margin: 0 0 var(--s4);
+}
+.score h2 {
+  margin: 0 0 var(--s2);
+}
+.score-list {
+  margin: var(--s2) 0 0;
+  padding-left: 1.25rem;
+}
+.score-list .right {
+  color: var(--ok);
+}
+.score-list .wrong {
+  color: var(--rec);
+}
 @media print {
   .ans-row audio,
   .save-status {

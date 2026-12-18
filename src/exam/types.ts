@@ -1,7 +1,9 @@
 export type QuestionKind = 'written' | 'mcq' | 'truefalse';
+export type Difficulty = 'easy' | 'medium' | 'hard';
 export type ExamLang = 'en' | 'hi' | 'kn' | 'ta' | 'te';
 
 export const QUESTION_KINDS: readonly QuestionKind[] = ['written', 'mcq', 'truefalse'];
+export const DIFFICULTIES: readonly Difficulty[] = ['easy', 'medium', 'hard'];
 export const EXAM_LANGS: readonly ExamLang[] = ['en', 'hi', 'kn', 'ta', 'te'];
 
 export interface Question {
@@ -17,6 +19,13 @@ export interface Question {
   options?: string[];
   /** Words for the voice to read for each option. Same length as `options`. */
   spokenOptions?: string[];
+  /**
+   * The correct option letter ("A" is the first option). Only for type 'mcq'.
+   * When it is set, the app scores the question at the end of the exam. It is never read out or shown during the exam.
+   */
+  answer?: string;
+  /** How hard the question is. For the teacher; the app does not use it. */
+  difficulty?: Difficulty;
   /** Section heading, e.g. "Section A: Multiple choice". */
   section?: string;
 }
@@ -116,6 +125,20 @@ export function parseExam(json: unknown): Exam {
 
     const section = optStr(r.section, `${n}.section`, MAX_SECTION);
 
+    let answer: string | undefined;
+    if (r.answer !== undefined) {
+      if (!options) fail(`question ${i + 1} has "answer" but is not multiple choice`);
+      const letter = typeof r.answer === 'string' ? r.answer.trim().toUpperCase() : '';
+      const at = letter.length === 1 ? letter.charCodeAt(0) - 65 : -1;
+      if (at < 0 || at >= options!.length) fail(`"${n}.answer" must be an option letter from A to ${String.fromCharCode(64 + options!.length)}`);
+      answer = letter;
+    }
+    let difficulty: Difficulty | undefined;
+    if (r.difficulty !== undefined) {
+      if (typeof r.difficulty !== 'string' || !DIFFICULTIES.includes(r.difficulty as Difficulty)) fail(`"${n}.difficulty" must be one of ${DIFFICULTIES.join(', ')}`);
+      difficulty = r.difficulty as Difficulty;
+    }
+
     const out: Question = {
       id: typeof r.id === 'string' && /^[\w.-]{1,32}$/.test(r.id) ? r.id : `q${i + 1}`,
       text: str(r.text, `${n}.text`, MAX_TEXT),
@@ -126,6 +149,8 @@ export function parseExam(json: unknown): Exam {
     if (options) out.options = options;
     if (spokenOptions) out.spokenOptions = spokenOptions;
     if (section) out.section = section;
+    if (answer) out.answer = answer;
+    if (difficulty) out.difficulty = difficulty;
     return out;
   });
   const ids = new Set(questions.map((q) => q.id));

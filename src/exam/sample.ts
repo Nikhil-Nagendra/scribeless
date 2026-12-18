@@ -661,6 +661,47 @@ const QUICK_DEMO: Exam = {
   ],
 };
 
+// Multiple choice only, with an answer key: the app scores it at the end.
+// 2 easy, 7 medium and 1 hard question.
+const GK_MCQ: Exam = {
+  id: 'gk-mcq-10',
+  title: 'General knowledge: multiple choice (10 questions)',
+  subject: 'General knowledge',
+  lang: 'en',
+  durationMinutes: 20,
+  instructions:
+    'This paper has 10 multiple choice questions. Each question has 4 options. Only one option is correct. ' +
+    'Say the option letter, for example "option C", or say the option. Each question is 1 mark. The total is 10 marks. ' +
+    'The app gives your score at the end.',
+  questions: [
+    { id: 'q1', section: 'Multiple choice', type: 'mcq', difficulty: 'easy', text: 'How many days are there in a leap year?', options: ['365', '366', '364', '367'], answer: 'B', marks: 1 },
+    { id: 'q2', section: 'Multiple choice', type: 'mcq', difficulty: 'easy', text: 'Which is the largest ocean on Earth?', options: ['Atlantic Ocean', 'Indian Ocean', 'Arctic Ocean', 'Pacific Ocean'], answer: 'D', marks: 1 },
+    {
+      id: 'q3', section: 'Multiple choice', type: 'mcq', difficulty: 'medium', text: 'Who wrote "Jana Gana Mana", the national anthem of India?',
+      options: ['Bankim Chandra Chatterjee', 'Rabindranath Tagore', 'Sarojini Naidu', 'Muhammad Iqbal'], answer: 'B', marks: 1,
+    },
+    {
+      id: 'q4', section: 'Multiple choice', type: 'mcq', difficulty: 'medium', text: 'Which gas do plants take in from the air to make their food?',
+      options: ['Oxygen', 'Nitrogen', 'Carbon dioxide', 'Hydrogen'], answer: 'C', marks: 1,
+    },
+    { id: 'q5', section: 'Multiple choice', type: 'mcq', difficulty: 'medium', text: 'What is the capital of Australia?', options: ['Sydney', 'Melbourne', 'Canberra', 'Perth'], answer: 'C', marks: 1 },
+    { id: 'q6', section: 'Multiple choice', type: 'mcq', difficulty: 'medium', text: 'Which is the longest river in India?', options: ['Ganga', 'Godavari', 'Yamuna', 'Narmada'], answer: 'A', marks: 1 },
+    {
+      id: 'q7', section: 'Multiple choice', type: 'mcq', difficulty: 'medium', text: 'Who was the first Indian to travel to space?',
+      options: ['Kalpana Chawla', 'Rakesh Sharma', 'Sunita Williams', 'Vikram Sarabhai'], answer: 'B', marks: 1,
+    },
+    {
+      id: 'q8', section: 'Multiple choice', type: 'mcq', difficulty: 'medium', text: 'What is the chemical symbol for gold?',
+      options: ['Ag', 'Au', 'Gd', 'Go'], spokenOptions: ['A G', 'A U', 'G D', 'G O'], answer: 'B', marks: 1,
+    },
+    { id: 'q9', section: 'Multiple choice', type: 'mcq', difficulty: 'medium', text: 'In which year did India become independent?', options: ['1942', '1947', '1950', '1952'], answer: 'B', marks: 1 },
+    {
+      id: 'q10', section: 'Multiple choice', type: 'mcq', difficulty: 'hard', text: 'In which year was the Battle of Plassey fought?',
+      options: ['1757', '1764', '1857', '1761'], answer: 'A', marks: 1,
+    },
+  ],
+};
+
 export const SAMPLE_EXAMS: Exam[] = [
   MATHS_10,
   MATHS_12,
@@ -671,6 +712,7 @@ export const SAMPLE_EXAMS: Exam[] = [
   KANNADA_10,
   TAMIL_10,
   TELUGU_10,
+  GK_MCQ,
   QUICK_DEMO,
 ];
 

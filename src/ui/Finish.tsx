@@ -4,6 +4,7 @@ import { download, printSheet, renderMath, renderQuestionHtml, toAudit, toLatex 
 import { canPickFolder, downloadExamZip, folderReady, getExamFolder, writeExamFolder } from '../store/exam-folder';
 import { t } from '../lib/i18n';
 import { live } from '../voice/instance';
+import { scoreMcq } from '../exam/score';
 
 interface Props {
   session: Session;
@@ -33,12 +34,17 @@ function PartAudio({ part }: { part: Part }) {
 export function Finish({ session, onBack, onNew, announce }: Props) {
   const base = `${session.exam.id}-${(session.student.candidate || session.student.name || 'candidate').replace(/[^\w-]+/g, '_')}`;
   const answered = session.exam.questions.filter((q) => (session.answers[q.id] ?? []).some((p) => p.status === 'done')).length;
+  const score = scoreMcq(session.exam, session.answers);
   const [save, setSave] = useState<SaveState>({ kind: 'idle' });
   const tried = useRef(false);
 
+  const right = score?.right;
+  const scored = score?.total;
   useEffect(() => {
-    void announce(t(live.settings.lang, 'answeredCount', { answered, total: session.exam.questions.length }), true);
-  }, [announce, answered, session.exam.questions.length]);
+    const lang = live.settings.lang;
+    const said = t(lang, 'answeredCount', { answered, total: session.exam.questions.length });
+    void announce(scored ? `${t(lang, 'mcqScore', { right: right ?? 0, total: scored })} ${said}` : said, true);
+  }, [announce, answered, session.exam.questions.length, right, scored]);
 
   /** Save the exam folder. ask: allowed to show the browser's permission prompt (from a click). */
   const saveFolder = async (ask: boolean) => {
@@ -70,6 +76,21 @@ export function Finish({ session, onBack, onNew, announce }: Props) {
       <p>
         {session.student.name || 'Candidate'} (roll number {session.student.candidate || '-'}) answered {answered} of {session.exam.questions.length} questions.
       </p>
+      {score && (
+        <section className="score" aria-labelledby="score-h">
+          <h2 id="score-h">
+            Score: {score.right} / {score.total}
+          </h2>
+          <p>Multiple choice questions, scored by the app. Written answers are not scored.</p>
+          <ul className="score-list">
+            {score.items.map((m) => (
+              <li key={m.id} className={m.right ? 'right' : 'wrong'}>
+                Question {m.n}: {m.right ? 'right' : 'wrong'} ({m.chosen ? `chose ${m.chosen}` : 'not answered'}, correct {m.correct})
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       <p role="status" className="save-status">
         {save.kind === 'saving' && 'Saving the exam folder…'}
         {save.kind === 'saved' && `Saved: the answer sheet, the review page, the audit log and the audio are in the folder ${save.where}.`}
