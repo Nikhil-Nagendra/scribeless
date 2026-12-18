@@ -918,6 +918,16 @@ progress::-moz-progress-bar {
   color: var(--rec);
   border-color: var(--rec);
 }
+.clock-box {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.15rem;
+}
+.clock-extra {
+  color: var(--muted);
+  font-size: var(--t-sm);
+}
 .qnav {
   display: flex;
   flex-wrap: wrap;

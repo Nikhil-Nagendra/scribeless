@@ -3,6 +3,7 @@
 import { useEffect, useId, useState, type CSSProperties, type ReactNode } from 'react';
 import { SAMPLE_EXAMS } from '../exam/sample';
 import { parseExam, type Exam } from '../exam/types';
+import { allowedMinutes, examTime, ruleText } from '../exam/time';
 import { LANGS, langInfo, type Lang } from '../lib/i18n';
 import { BROWSER_NAMES, OS_NAMES, deviceAdvice, deviceReport, probeGpu, type Advice, type DeviceReport } from '../lib/device';
 import { modelsFor } from '../voice/types';
@@ -136,6 +137,11 @@ export function Admin({ settings, onSettings, exam, onExam }: Props) {
   const gpu = hasWebGpu();
   const [keyState, setKeyState] = useState<KeyCheck | 'checking' | null>(null);
   const sarvam = settings.provider === 'sarvam';
+  // Compensatory time for the chosen paper, worked out as the student page will.
+  const comp = examTime(exam, settings.compensatoryTime);
+  const compRule = comp.extraMinutes
+    ? `${ruleText(comp)}, so ${comp.durationMinutes} min + ${comp.extraMinutes} min extra = ${allowedMinutes(comp)} min`
+    : `no extra time (${comp.durationMinutes} min)`;
   // Check the Sarvam key a moment after it is pasted or typed. A working key opens the voice choices.
   useEffect(() => {
     if (!sarvam || !settings.sarvamKey) return;
@@ -416,6 +422,12 @@ export function Admin({ settings, onSettings, exam, onExam }: Props) {
               checked={settings.ctrlCommands}
               onChange={(v) => set('ctrlCommands', v)}
             />
+            <Toggle
+              label="Compensatory time"
+              hint={`Extra time for scribe users (Government of India guidelines: at least 20 minutes for every hour). This paper: ${compRule}. Applies to exams that start after the change.`}
+              checked={settings.compensatoryTime}
+              onChange={(v) => set('compensatoryTime', v)}
+            />
             <Toggle label="Large text" checked={settings.largeText} onChange={(v) => set('largeText', v)} />
           </div>
         </section>
@@ -431,7 +443,7 @@ export function Admin({ settings, onSettings, exam, onExam }: Props) {
             <strong>{exam.title}</strong>
             <span className="chips">
               <span className="chip">{exam.questions.length} questions</span>
-              <span className="chip">{exam.durationMinutes} min</span>
+              <span className="chip">{exam.durationMinutes} min{comp.extraMinutes ? ` + ${comp.extraMinutes} extra` : ''}</span>
               <span className="chip">{langInfo(settings.lang).native}</span>
               <span className="chip">{sarvam ? 'Sarvam' : 'Scribeless'}</span>
             </span>

@@ -18,6 +18,7 @@ import { Chat, StatusLight, type Line, type TurnState } from './Chat';
 import { ui } from '../lib/ui-text';
 import type { Exam } from '../exam/types';
 import { enterExamLock, fullscreenWorks, isFullscreen } from './fullscreen';
+import { allowedMinutes, examTime } from '../exam/time';
 
 interface Props {
   exam: Exam;
@@ -176,7 +177,11 @@ export function Talk({ exam, settings, onSettings, student, onDone }: Props) {
       await sayK('greetStudent', { name, code: commas(candidate), time: t(L(), timeOfDay(new Date())) });
       await sayK('welcome');
       // Say the exam details while the voice loads. Then go straight to question 1; the exam screen starts the timer.
-      await sayK('examDetails', { title: exam.title, n: exam.questions.length, min: exam.durationMinutes });
+      await sayK('examDetails', { title: exam.title, n: exam.questions.length });
+      // Say the time up front, with the compensatory time when it is on.
+      const tm = examTime(exam, live.settings.compensatoryTime);
+      if (tm.extraMinutes) await sayK('examTimeExtra', { min: tm.durationMinutes, extra: tm.extraMinutes, total: allowedMinutes(tm) });
+      else await sayK('examTime', { min: tm.durationMinutes });
       // The admin chose "commands only with Ctrl": tell the student how to give a command.
       if (live.settings.ctrlCommands) await sayK('ctrlCommands');
       if (!alive) return;
@@ -215,6 +220,11 @@ export function Talk({ exam, settings, onSettings, student, onDone }: Props) {
     // Run once.
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const tm = examTime(exam, settings.compensatoryTime);
+  const timeShown = tm.extraMinutes
+    ? `${tm.durationMinutes} + ${tm.extraMinutes} extra = ${allowedMinutes(tm)} minutes`
+    : `${tm.durationMinutes} minutes`;
+
   return (
     <main className="talk" aria-labelledby="talk-h">
       <h1 id="talk-h" lang="en">{who.name ? `Hello, ${who.name}` : 'Your exam'}</h1>
@@ -229,7 +239,7 @@ export function Talk({ exam, settings, onSettings, student, onDone }: Props) {
         </div>
         <div>
           <dt>Time</dt>
-          <dd>{exam.durationMinutes} minutes</dd>
+          <dd>{timeShown}</dd>
         </div>
         <div>
           <dt>Questions</dt>

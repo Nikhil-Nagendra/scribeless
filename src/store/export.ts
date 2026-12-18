@@ -3,6 +3,7 @@ import katex from 'katex';
 import { escapeLatexText } from '../lib/math';
 import type { Session } from './session';
 import { scoreMcq } from '../exam/score';
+import { allowedMinutes, deadline, ruleText, sessionTime } from '../exam/time';
 
 const esc = (s: string) =>
   s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
@@ -62,10 +63,25 @@ export function toLatex(s: Session): string {
 
 const localTime = (t: number) => new Date(t).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' });
 
+/** Minutes from start to finish, or null when the exam has not finished. */
+const usedMinutes = (s: Session) => (s.finishedAt ? Math.max(0, Math.round((s.finishedAt - s.startedAt) / 60000)) : null);
+
 function timeUsed(s: Session) {
-  if (!s.finishedAt) return '-';
-  const min = Math.max(0, Math.round((s.finishedAt - s.startedAt) / 60000));
-  return `${min} min of ${s.exam.durationMinutes} min`;
+  const min = usedMinutes(s);
+  return min === null ? '-' : `${min} min of ${allowedMinutes(sessionTime(s))} min`;
+}
+
+/** The time rule and the time used, for the audit file. Pure; tested. */
+export function timeSummary(s: Session) {
+  const t = sessionTime(s);
+  return {
+    setMinutes: t.durationMinutes,
+    compensatoryMinutes: t.extraMinutes,
+    compensatoryRule: ruleText(t),
+    allowedMinutes: allowedMinutes(t),
+    deadline: fmtTime(deadline(s)),
+    usedMinutes: usedMinutes(s),
+  };
 }
 
 const answeredCount = (s: Session) => s.exam.questions.filter((q) => (s.answers[q.id] ?? []).some((p) => p.status === 'done')).length;
@@ -132,7 +148,9 @@ function sheetHtml(s: Session, audio?: Record<string, string>): string {
 <dt>Name</dt><dd>${esc(s.student.name || '-')}</dd><dt>Roll number</dt><dd>${esc(s.student.candidate || '-')}</dd>
 <dt>Date</dt><dd>${new Date(s.startedAt).toLocaleDateString('en-IN', { dateStyle: 'long' })}</dd><dt>Answered</dt><dd>${answeredCount(s)} of ${s.exam.questions.length}</dd>
 <dt>Started</dt><dd>${localTime(s.startedAt)}</dd><dt>Finished</dt><dd>${s.finishedAt ? localTime(s.finishedAt) : '-'}</dd>
-<dt>Time used</dt><dd>${timeUsed(s)}</dd><dt>Questions</dt><dd>${s.exam.questions.length}</dd>
+<dt>Set time</dt><dd>${sessionTime(s).durationMinutes} min</dd><dt>Extra time</dt><dd>${sessionTime(s).extraMinutes} min (${esc(ruleText(sessionTime(s)))})</dd>
+<dt>Total allowed</dt><dd>${allowedMinutes(sessionTime(s))} min</dd><dt>Time used</dt><dd>${timeUsed(s)}</dd>
+<dt>Questions</dt><dd>${s.exam.questions.length}</dd>
 ${score ? `<dt>MCQ score</dt><dd>${score.right} / ${score.total}</dd>` : ''}
 </dl></header>
 ${body}
@@ -174,6 +192,7 @@ export function toAudit(s: Session, audio: Record<string, string> = {}): string 
       student: s.student,
       startedAt: fmtTime(s.startedAt),
       finishedAt: s.finishedAt ? fmtTime(s.finishedAt) : null,
+      time: timeSummary(s),
       answers: Object.fromEntries(
         Object.entries(s.answers).map(([q, parts]) => [
           q,

@@ -79,7 +79,7 @@ export default function App() {
 
   const beginExam = (student: Session['student']) => {
     if (!pending) return;
-    setSession(newSession(pending.exam, student));
+    setSession(newSession(pending.exam, student, settings.compensatoryTime));
     setPending(null);
     setPhase('exam');
   };

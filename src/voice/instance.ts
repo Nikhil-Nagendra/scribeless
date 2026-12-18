@@ -50,6 +50,8 @@ export interface Settings {
   readBackEach: boolean;
   /** Hold Ctrl for a command: stops the voice and listens for a command. Hands-free commands work either way. */
   ctrlCommands: boolean;
+  /** Compensatory time for scribe users (extra minutes per hour of the exam, set by the paper). Default on. */
+  compensatoryTime: boolean;
   largeText: boolean;
   /** Microphone the helper chose (deviceId). Empty = the system default. */
   micId: string;
@@ -89,6 +91,7 @@ export function defaultSettings(): Settings {
     pauseMs: 2000,
     readBackEach: true,
     ctrlCommands: true,
+    compensatoryTime: true,
     largeText: false,
     micId: '',
   };

@@ -15,6 +15,7 @@ import { earcons, live, recorder, speaker, type Settings } from '../voice/instan
 import { decodeWav, recordingFrom, TARGET_RATE } from '../voice/recorder';
 import { getAudio, isComeback, putAudio, type Part, type Session } from '../store/session';
 import { redoSteps, removeSteps } from '../store/steps';
+import { sessionTime, timeLeft } from '../exam/time';
 import { renderMath, renderQuestionHtml } from '../store/export';
 import { useTurnKeys } from './useTurnKeys';
 import { enterExamLock, exitExamLock, fullscreenWorks, isFullscreen } from './fullscreen';
@@ -44,7 +45,6 @@ function heardCommand(h: Heard, opts?: { strict?: boolean }): { m: CommandMatch;
 const START_GRACE_MS = 1500;
 
 const uid = () => (crypto.randomUUID ? crypto.randomUUID() : String(Date.now() + Math.random()));
-const timeLeft = (s: Session, now: number) => s.startedAt + s.exam.durationMinutes * 60000 - now;
 
 function fmtClock(ms: number) {
   const neg = ms < 0;
@@ -791,6 +791,7 @@ export function ExamScreen({ session, update, onFinish }: Props) {
   const kind = questionKind(q);
   const parts = session.answers[q.id] ?? [];
   const left = timeLeft(session, now);
+  const extra = sessionTime(session).extraMinutes;
 
   return (
     <div className="exam" role="region" aria-label={ui(L(), 'examRegion')} lang={L()}>
@@ -810,7 +811,20 @@ export function ExamScreen({ session, update, onFinish }: Props) {
             {session.student.name || 'Candidate'} {session.student.candidate && `· ${session.student.candidate}`}
           </span>
         </div>
-        <div className={`clock ${left < 5 * 60000 ? 'low' : ''}`}>{fmtClock(left)}</div>
+        <div className="clock-box">
+          <div
+            className={`clock ${left < 5 * 60000 ? 'low' : ''}`}
+            role="timer"
+            aria-label={ui(L(), extra ? 'clockLabelExtra' : 'clockLabel', { min: Math.max(0, Math.ceil(left / 60000)), extra })}
+          >
+            {fmtClock(left)}
+          </div>
+          {extra > 0 && (
+            <span className="clock-extra" aria-hidden="true">
+              {ui(L(), 'extraTimeTag', { extra })}
+            </span>
+          )}
+        </div>
       </header>
 
       <nav className="qnav" aria-label="Questions">

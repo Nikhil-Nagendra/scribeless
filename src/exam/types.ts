@@ -34,6 +34,12 @@ export interface Exam {
   id: string;
   title: string;
   durationMinutes: number;
+  /**
+   * Compensatory time: extra minutes for each hour of the exam (Government of India guidelines for
+   * candidates with benchmark disabilities: at least 20). Missing: 20. 0: no extra time.
+   * The admin page can switch compensatory time off for this device.
+   */
+  compensatoryMinutesPerHour?: number;
   instructions?: string;
   questions: Question[];
   /** Language of the paper. Default: 'en'. */
@@ -82,6 +88,13 @@ export function parseExam(json: unknown): Exam {
   if (o.lang !== undefined) {
     if (typeof o.lang !== 'string' || !EXAM_LANGS.includes(o.lang as ExamLang)) fail(`"lang" must be one of ${EXAM_LANGS.join(', ')}`);
     lang = o.lang as ExamLang;
+  }
+  let compensatory: number | undefined;
+  if (o.compensatoryMinutesPerHour !== undefined) {
+    compensatory = Number(o.compensatoryMinutesPerHour);
+    if (typeof o.compensatoryMinutesPerHour === 'boolean' || o.compensatoryMinutesPerHour === null || !Number.isFinite(compensatory) || compensatory < 0 || compensatory > 60) {
+      fail('"compensatoryMinutesPerHour" must be a number from 0 to 60');
+    }
   }
   const subject = optStr(o.subject, 'subject', MAX_SECTION);
   const level = optStr(o.level, 'level', MAX_SECTION);
@@ -163,6 +176,7 @@ export function parseExam(json: unknown): Exam {
     questions,
   };
   if (lang) exam.lang = lang;
+  if (compensatory !== undefined) exam.compensatoryMinutesPerHour = compensatory;
   if (subject) exam.subject = subject;
   if (level) exam.level = level;
   return exam;

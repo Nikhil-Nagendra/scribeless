@@ -5,6 +5,7 @@ import { canPickFolder, downloadExamZip, folderReady, getExamFolder, writeExamFo
 import { t } from '../lib/i18n';
 import { live } from '../voice/instance';
 import { scoreMcq } from '../exam/score';
+import { timeSummary } from '../store/export';
 
 interface Props {
   session: Session;
@@ -35,6 +36,7 @@ export function Finish({ session, onBack, onNew, announce }: Props) {
   const base = `${session.exam.id}-${(session.student.candidate || session.student.name || 'candidate').replace(/[^\w-]+/g, '_')}`;
   const answered = session.exam.questions.filter((q) => (session.answers[q.id] ?? []).some((p) => p.status === 'done')).length;
   const score = scoreMcq(session.exam, session.answers);
+  const time = timeSummary(session);
   const [save, setSave] = useState<SaveState>({ kind: 'idle' });
   const tried = useRef(false);
 
@@ -75,6 +77,10 @@ export function Finish({ session, onBack, onNew, announce }: Props) {
       <h1 id="fin">Exam finished</h1>
       <p>
         {session.student.name || 'Candidate'} (roll number {session.student.candidate || '-'}) answered {answered} of {session.exam.questions.length} questions.
+      </p>
+      <p className="time-summary">
+        Time: {time.setMinutes} min set + {time.compensatoryMinutes} min extra ({time.compensatoryRule}) = {time.allowedMinutes} min allowed.
+        {time.usedMinutes !== null && ` Time used: ${time.usedMinutes} min.`}
       </p>
       {score && (
         <section className="score" aria-labelledby="score-h">

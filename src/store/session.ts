@@ -1,6 +1,7 @@
 // Exam session data. Saved on this device after each change.
 import type { Mode, Piece } from '../lib/math';
 import type { Exam } from '../exam/types';
+import { examTime, type ExamTime } from '../exam/time';
 
 export interface Part {
   id: string;
@@ -34,6 +35,8 @@ export interface Session {
   student: { name: string; candidate: string };
   startedAt: number;
   finishedAt?: number;
+  /** Time rule, fixed when the exam starts: the paper's time and the compensatory time. Missing: no extra time. */
+  time?: ExamTime;
   current: number;
   mode: Mode;
   answers: Record<string, Part[]>;
@@ -68,7 +71,8 @@ export function newRunId(now = Date.now(), prefix = 'run'): string {
   return `${prefix}-${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}-${rand}`;
 }
 
-export function newSession(exam: Exam, student: Session['student']): Session {
+/** compensatory: the admin's switch for compensatory time (default on). */
+export function newSession(exam: Exam, student: Session['student'], compensatory = true): Session {
   const answers: Record<string, Part[]> = {};
   const removed: Record<string, Part[]> = {};
   for (const q of exam.questions) {
@@ -82,6 +86,7 @@ export function newSession(exam: Exam, student: Session['student']): Session {
     exam,
     student,
     startedAt: now,
+    time: examTime(exam, compensatory),
     current: 0,
     mode: 'text',
     answers,
