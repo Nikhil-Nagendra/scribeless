@@ -47,6 +47,34 @@ describe('strict commands (hands-free takes)', () => {
     expect(m?.count).toBe(count);
   });
 
+  // From a real run in maths mode (18 Dec 2026): these were written into the answer, or needed the student to
+  // switch to text mode first. Commands work the same in every mode, and repeated or joined commands are commands.
+  it.each<[string, Command]>([
+    ['Remove that.', 'undo'], ['Undo my answer.', 'undo'], ['Remove the answer.', 'undo'], ['Undo', 'undo'],
+    ['Remove that. Remove the answer.', 'undo'], ['Remove that. Remove that.', 'undo'], ['Undo. Undo.', 'undo'],
+    ['remove that remove the answer', 'undo'], ['Delete the last answer', 'undo'],
+    ['Repeat question. Repeat question.', 'read-question'], ['repeat question repeat question', 'read-question'],
+    ['Next question. Next question.', 'next'], ['Next question, next question.', 'next'],
+    ['Text mode. Text mode.', 'text-mode'], ['Math mode. Math mode.', 'math-mode'],
+    ['Next question. Read the question.', 'next'], ['OK. Next question.', 'next'],
+  ])('maths-run phrase %s -> %s', (raw, cmd) => {
+    expect(strict(raw)).toBe(cmd);
+    expect(matchCommand(raw, { strict: true })?.count).toBeUndefined();
+  });
+
+  it('keeps answers with a command word in one sentence as answers', () => {
+    for (const w of [
+      'Next, we add 5. Then we remove the brackets.', 'Remove the brackets. Next we add 5.', 'Undo the knot. Then pull the string.',
+      'Yes. No.', 'Yes. Next question is easy.', 'x equals 4. Next question.', 'Remove that. x equals 4.', 'Help. Help is needed by farmers.',
+      'Delete the common factor. Next.',
+    ]) expect(strict(w), w).toBeNull();
+  });
+
+  it('still clears the whole answer only with clear, whole, all or everything', () => {
+    for (const w of ['Clear the answer', 'Clear', 'Delete everything', 'Remove all', 'Remove the whole answer', 'Delete the full answer', 'Wipe the answer', 'Whole answer delete'])
+      expect(strict(w), w).toBe('clear');
+  });
+
   // English variants approved in the review sheet (13 Dec 2026).
   it.each<[string, Command]>([
     ["I didn't hear the question", 'read-question'],

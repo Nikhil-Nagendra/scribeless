@@ -10,7 +10,7 @@ import { endWithMark, onlySpokenMark } from '../lib/punctuation';
 import { ui } from '../lib/ui-text';
 import { t, type MsgKey } from '../lib/i18n';
 import { questionKind } from '../exam/types';
-import { transcribe, turns, type Heard } from '../voice/converse';
+import { promptEcho, transcribe, turns, type Heard } from '../voice/converse';
 import { earcons, live, recorder, speaker, type Settings } from '../voice/instance';
 import { decodeWav, recordingFrom, TARGET_RATE } from '../voice/recorder';
 import { getAudio, isComeback, putAudio, type Part, type Session } from '../store/session';
@@ -25,6 +25,18 @@ interface Props {
   update: (fn: (s: Session) => Session) => void;
   onFinish: () => void;
   announce: (msg: string, speak?: boolean) => Promise<void>;
+}
+
+/**
+ * The command in a take. Checks the text, then the decode with no prompt (alt): a short command
+ * like "remove that" can come back as "x" when Whisper copies from the prompt. Same rules in every mode.
+ */
+function heardCommand(h: Heard, opts?: { strict?: boolean }): { m: CommandMatch; text: string } | null {
+  for (const text of [h.text, h.alt]) {
+    const m = text ? matchCommand(text, opts) : null;
+    if (m) return { m, text: text as string };
+  }
+  return null;
 }
 
 const uid = () => (crypto.randomUUID ? crypto.randomUUID() : String(Date.now() + Math.random()));
@@ -181,7 +193,7 @@ export function ExamScreen({ session, update, onFinish }: Props) {
       const h = await turns.hear({ silenceMs: 1200 });
       if (!h?.text) continue;
       log({ who: 'you', text: h.text });
-      const c = matchCommand(h.text)?.command;
+      const c = heardCommand(h)?.m.command;
       if (c === 'yes' || c === 'clear') {
         removeLast(Infinity);
         return say(T('cleared'));
@@ -232,7 +244,7 @@ export function ExamScreen({ session, update, onFinish }: Props) {
       if (pending.current) return;
       if (!h?.text) continue;
       log({ who: 'you', text: h.text });
-      const m = matchCommand(h.text);
+      const m = heardCommand(h)?.m;
       const c = m?.command;
       if (c === 'yes' || c === 'finish') return finishNow();
       if (c === 'goto' && m) return runCommand(m);
@@ -362,7 +374,7 @@ export function ExamScreen({ session, update, onFinish }: Props) {
       if (pending.current) return;
       if (!h?.text) continue;
       log({ who: 'you', text: h.text });
-      const c = matchCommand(h.text)?.command;
+      const c = heardCommand(h)?.m.command;
       if (c === 'yes' || c === 'next') {
         addLog('confirm-next', h.text);
         return go(sref.current.current + 1);
@@ -398,7 +410,8 @@ export function ExamScreen({ session, update, onFinish }: Props) {
   const handle = async (h: Heard) => {
     if (h.forced && !h.text) return say(T('noSpeech'));
     const forcedCmd = h.forced === 'command';
-    const cmd = h.forced === 'answer' ? null : matchCommand(h.text, { strict: !forcedCmd });
+    const heard = h.forced === 'answer' ? null : heardCommand(h, { strict: !forcedCmd });
+    const cmd = heard?.m ?? null;
     // The student is typing. The microphone may hear the keys: only commands count until they press Enter.
     if (draftRef.current.trim() && !cmd && h.forced !== 'answer') return;
     // A take that is only "full stop" or "comma" goes on the end of the answer, before commands ("stop").
@@ -406,7 +419,7 @@ export function ExamScreen({ session, update, onFinish }: Props) {
     const mark = forcedCmd || sref.current.mode === 'math' || kindNow === 'mcq' || kindNow === 'truefalse' ? null : onlySpokenMark(h.text);
     if (mark) return addMark(h, mark);
     if (cmd && !(cmd.command === 'yes' || cmd.command === 'no' || cmd.command === 'start')) {
-      addLog('voice-command', `${cmd.command}: ${h.text}`);
+      addLog('voice-command', `${cmd.command}: ${heard?.text ?? h.text}`);
       return runCommand(cmd);
     }
     if (forcedCmd) return say(`${T('notUnderstood')} ${h.text}`);
@@ -414,7 +427,7 @@ export function ExamScreen({ session, update, onFinish }: Props) {
     const kind = questionKind(q);
     if (kind === 'mcq' && q.options) {
       // The letter or number ("option C", "option three") or the option itself ("Mars").
-      const c = matchChoice(h.text, q.options, q.spokenOptions);
+      const c = matchChoice(h.text, q.options, q.spokenOptions) ?? (h.alt ? matchChoice(h.alt, q.options, q.spokenOptions) : null);
       if (!c) return say(`${T('notUnderstood')} ${T('mcqPrompt')}`);
       if ('ambiguous' in c) return say(T('mcqPrompt'));
       return choose(c.index, h);
@@ -423,6 +436,11 @@ export function ExamScreen({ session, update, onFinish }: Props) {
       const v = matchTrueFalse(h.text);
       if (v === null) return say(`${T('notUnderstood')} ${T('tfPrompt')}`);
       return chooseTF(v, h);
+    }
+    // "x", "1", "1 x" copied from the prompt, not heard. Never write it: ask again.
+    if (promptEcho(h.text, h.alt)) {
+      addLog('not-written', `${h.text} (heard without prompt: ${h.alt || 'nothing'})`);
+      return say(T('notUnderstood'));
     }
     const f = formatTranscript(h.text, sref.current.mode);
     // "end math" at the end of a maths-mode take closes maths. The next take is text again.

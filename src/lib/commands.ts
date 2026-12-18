@@ -301,7 +301,9 @@ const MULTI_WORDS: Record<string, number> = { twice: 2, double: 2, thrice: 3 };
 
 /** "remove the last 3 steps", "undo 3 times", "undo twice", "last two lines delete", "under". */
 function matchUndo(s: string): CommandMatch | null {
-  if (R(`${UNDO_VERB}(?: (?:last|previous))?(?: ${UNIT})?|(?:last|previous) ${UNIT} ${UNDO_VERB}|${UNDO_VERB} (?:last|previous) word`).test(s)) return { command: 'undo' };
+  // "Undo my answer", "remove the answer", "remove the last answer": the student means the last part they said.
+  // The whole answer goes only with "clear" or a word like "whole" or "all" (the clear rule).
+  if (R(`${UNDO_VERB}(?: (?:last|previous))?(?: ${UNIT})?|(?:last|previous) ${UNIT} ${UNDO_VERB}|${UNDO_VERB} (?:last|previous) word|${UNDO_VERB}(?: (?:last|previous))? answer(?: ${UNIT})?|answer ${UNDO_VERB}`).test(s)) return { command: 'undo' };
   const m =
     R(`${UNDO_VERB}(?: (?:last|previous))? (\\S+)(?: ${UNIT})?`).exec(s) ??
     R(`(?:last|previous) (\\S+) ${UNIT} ${UNDO_VERB}`).exec(s) ??
@@ -325,7 +327,8 @@ const STRICT_RULES: [Command, RegExp][] = [
   ['read-answer', R(`read(?: back| out)?|${READ}(?: out| back)?(?: me)? (?:answer|all|everything|what i wrote|what i have written)|answer ${READ}(?: back)?|${READ}(?: out| back)?(?: me)? (?:whole|full|entire|complete) answer|read answer back|what did i write|what have i written(?: so far)?`)],
   ['play-audio', R('play(?: back)?(?: last)?(?: recording| audio| voice)?|play what i said|(?:recording|audio|voice) play|listen(?: to)? recording')],
   ['redo', R('redo|restore|put back|bring back|add back|i want back|undo undo|back put|put (?:it |them |all )?back')],
-  ['clear', R('(?:clear|delete|remove|erase|wipe|cut)(?: (?:whole|full|entire|complete))?(?: all)?(?: of)? (?:answer|everything|all|all steps|all parts|all lines)|clear|clear all|(?:(?:whole|full|entire) )?(?:answer|everything|all) (?:clear|delete|remove|erase|undo)|start answer (?:over|again)|rewrite answer|start over')],
+  // "Remove the answer" alone is undo (one part). Deleting the whole answer needs "clear" or "whole", "all", "everything".
+  ['clear', R('(?:clear|wipe)(?: (?:whole|full|entire|complete))?(?: all)?(?: of)? (?:answer|everything|all|all steps|all parts|all lines)|(?:delete|remove|erase|cut)(?: (?:whole|full|entire|complete) answer|(?: (?:whole|full|entire|complete))?(?: all)?(?: of)? (?:everything|all|all steps|all parts|all lines)|(?: all)?(?: of)? (?:whole|full|entire|complete) answer)|clear|clear all|(?:whole|full|entire) answer (?:clear|delete|remove|erase|undo)|(?:everything|all) (?:clear|delete|remove|erase|undo)|answer (?:clear|wipe)|start answer (?:over|again)|rewrite answer|start over')],
   ['next', R('(?:go(?: to)? )?next(?: question| one| page)?(?: go)?|skip(?: question)?|move on|forward(?: go)?|go forward|question next|(?:move|take me|proceed|go)(?: on)? to next(?: question| one)?|leave question')],
   ['previous', R('(?:go(?: to)? )?previous(?: question| one| page)?(?: go)?|go back|back(?: go)?|last question|question previous|back question|take me back|question before|earlier question|(?:go )?back (?:one|1) question|(?:one|1) question back')],
   // A take that is only "math" (or "start math") opens maths; "end math" closes it.
@@ -419,9 +422,49 @@ export function matchCommand(raw: string, opts?: { strict?: boolean }): CommandM
   const canon = canonWords(ws);
   // "Read it again" repeats what the app said last. Check it before fillers go: "it" and "again" are fillers.
   if (REPEAT.test(canon.filter((w) => !REPEAT_FILLERS.has(w)).join(' '))) return { command: 'repeat' };
-  const strict = matchStrict(stripFillers(canon));
+  const strict = matchSentences(raw) ?? matchStrict(stripFillers(canon)) ?? matchSequence(stripFillers(canon));
   if (strict || opts?.strict) return strict;
   return matchKeywords(canon);
+}
+
+// ---------------------------------------------------------------------------
+// More than one command in one take. Students repeat a command when they think the app did not hear it
+// ("Repeat question. Repeat question."), or say two in a row ("Remove that. Remove the answer.").
+// The take is a command only when EVERY piece is a command. The app runs the first one only:
+// a repeat must not undo two parts, and the student hears what happened before saying more.
+
+/** At most this many commands in one take. */
+const MAX_SEQUENCE = 3;
+/** "yes", "no" and "start" are answers too ("Yes. No."). They never join a sequence. */
+const NOT_IN_SEQUENCE = new Set<Command>(['yes', 'no', 'start']);
+
+function strictPiece(ws: string[]): CommandMatch | null {
+  const m = matchStrict(stripFillers(ws));
+  return m && !NOT_IN_SEQUENCE.has(m.command) ? m : null;
+}
+
+/** Whisper writes a full stop between the commands: "Undo. Undo." Each sentence must be a command. */
+function matchSentences(raw: string): CommandMatch | null {
+  const sentences = raw.split(/[.!?।]+/).map((x) => canonWords(speechWords(x))).filter((x) => x.length);
+  if (sentences.length < 2 || sentences.length > MAX_SEQUENCE) return null;
+  const ms = sentences.map(strictPiece);
+  return ms.every(Boolean) ? ms[0] : null;
+}
+
+/** No full stops: "repeat question repeat question". Find a split where every piece is a command. */
+function matchSequence(ws: string[]): CommandMatch | null {
+  if (ws.length < 2 || ws.length > MAX_SEQUENCE * MAX_STRICT_WORDS) return null;
+  const split = (from: number, left: number): CommandMatch | null => {
+    if (left === 0) return null;
+    for (let end = Math.min(ws.length, from + MAX_STRICT_WORDS); end > from; end--) {
+      const m = strictPiece(ws.slice(from, end));
+      if (!m) continue;
+      if (end === ws.length || split(end, left - 1)) return m;
+    }
+    return null;
+  };
+  // The whole take as one command was checked before this, so a match here has two or more pieces.
+  return split(0, MAX_SEQUENCE);
 }
 
 /**

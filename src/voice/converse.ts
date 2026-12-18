@@ -28,6 +28,8 @@ export interface Heard {
   engine: string;
   /** Part of the take could not be decoded cleanly. Some words may be missing. */
   unclear?: boolean;
+  /** A short take decoded again with no context prompt, when that text is different. See promptEcho. */
+  alt?: string;
 }
 
 export interface HearOptions {
@@ -56,8 +58,30 @@ export function cleanTranscript(text: string, seconds: number): string | null {
   return clean;
 }
 
+const plainWords = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, ' ').split(/\s+/).filter(Boolean);
+
+/**
+ * True when a text was copied from the context prompt, not heard. Pure; tested.
+ * Whisper gets the question and the last part as its prompt. On a short or quiet take it can write a bit of them
+ * ("x", "1 x", "x equals 4.") in place of what was said ("remove that"), or in place of near-silence.
+ * alt is the same audio decoded with no prompt. The text was copied when alt heard something else and either
+ * - alt heard nothing (noise only), or
+ * - the text is only one- or two-letter tokens ("x", "1 x"): too short to trust over alt.
+ * A real "x" is heard as "x" in both decodes, so it is kept.
+ */
+export function promptEcho(text: string, alt: string | undefined): boolean {
+  if (alt === undefined) return false;
+  const ws = plainWords(text);
+  const as = plainWords(alt);
+  if (!ws.length || ws.join('') === as.join('')) return false;
+  if (!as.length) return true;
+  return ws.length <= 3 && ws.every((w) => w.length <= 2);
+}
+
+type Transcript = { text: string; ms: number; engine: string; unclear?: boolean; alt?: string };
+
 /** Turn one recording into the exact words. */
-export async function transcribe(rec: Recording, o: HearOptions = {}, signal?: AbortSignal): Promise<{ text: string; ms: number; engine: string; unclear?: boolean } | null> {
+export async function transcribe(rec: Recording, o: HearOptions = {}, signal?: AbortSignal): Promise<Transcript | null> {
   if (rec.speechSeconds < 0.2 || rec.pcm16k.length < 16000 * 0.25) return null;
   const s = live.settings;
   const t0 = performance.now();
@@ -72,15 +96,17 @@ export async function transcribe(rec: Recording, o: HearOptions = {}, signal?: A
   }
   const stt = getStt();
   const prompt = `${SCRIPT_PROMPT[s.lang]} ${o.prompt ?? ''}`.trim() || undefined;
-  const { text, ms, unclear } = await stt.transcribe(rec.pcm16k.slice(), s.lang, prompt, signal);
+  const { text, ms, unclear, alt } = await stt.transcribe(rec.pcm16k.slice(), s.lang, prompt, signal);
   const c = cleanTranscript(text, rec.speechSeconds);
-  return c ? { text: c, ms, engine: stt.model ?? 'whisper', unclear } : null;
+  // Keep the no-prompt text only when it is different. Noise there ("you") counts as hearing nothing.
+  const a = alt === undefined ? undefined : (cleanTranscript(alt, rec.speechSeconds) ?? '');
+  return c ? { text: c, ms, engine: stt.model ?? 'whisper', unclear, ...(a !== undefined && a !== c ? { alt: a } : {}) } : null;
 }
 
 export type TurnState = 'idle' | 'listening' | 'hearing' | 'writing' | 'speaking' | 'manual-answer' | 'manual-command' | 'mic-off';
 
 type Waiter = { resolve: (h: Heard | null) => void; opts: HearOptions };
-type Result = { text: string; ms: number; engine: string; unclear?: boolean } | null;
+type Result = Transcript | null;
 
 /** Speech-to-text of the take so far, started in a pause. Used only when nothing but silence came after it. */
 type Early = { job: Promise<Result>; ac: AbortController; stale: boolean };

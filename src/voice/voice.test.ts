@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { pickVoice, splitScripts } from './engine';
 import { PauseWatch, Vad } from './recorder';
-import { cleanTranscript, earlyPauseMs } from './converse';
+import { cleanTranscript, earlyPauseMs, promptEcho } from './converse';
 import { defaultSttModel, modelsFor, STT_MODELS } from './types';
 import { splitAtPauses, windowSeconds } from './windows';
 
@@ -69,6 +69,34 @@ describe('transcript cleaning', () => {
   });
   it('keeps Indian-language text', () => {
     expect(cleanTranscript('मेरा नाम सागर है', 1.5)).toBe('मेरा नाम सागर है');
+  });
+});
+
+// From a real maths run (18 Dec 2026): "remove that" was written as "x", "1" and "1 x".
+describe('text copied from the speech-to-text prompt', () => {
+  it('flags a tiny text when the decode with no prompt heard something else', () => {
+    expect(promptEcho('x', 'Remove that.')).toBe(true);
+    expect(promptEcho('1 x', 'Undo my answer.')).toBe(true);
+    expect(promptEcho('1', '')).toBe(true); // near-silence: the decode with no prompt heard nothing
+  });
+  // Real whisper-small decodes (18 Dec 2026) with the run's prompt: the question and the last part.
+  it('flags what Whisper wrote from noise or a quiet command with that prompt', () => {
+    expect(promptEcho('x equals 4.', '')).toBe(true); // 2.8 s of room noise; no prompt: [BLANK_AUDIO]
+    expect(promptEcho('2 x', '')).toBe(true);
+    expect(promptEcho('x = 2x = 7.', '')).toBe(true);
+    expect(promptEcho('1 x', 'onto my hands.')).toBe(true); // a quiet "Undo my answer." after the part "1 x"
+  });
+  it('keeps a real short answer that both decodes heard', () => {
+    expect(promptEcho('x', 'X.')).toBe(false);
+    expect(promptEcho('1 x', '1x')).toBe(false);
+    expect(promptEcho('x', undefined)).toBe(false); // no second decode (other engines, longer takes)
+  });
+  it('never flags words or longer texts', () => {
+    expect(promptEcho('Mars', 'Mars.')).toBe(false);
+    expect(promptEcho('Janmashtami', 'Janmash Dhami')).toBe(false);
+    expect(promptEcho('x equals 4', 'Remove that.')).toBe(false);
+    expect(promptEcho('x equals 4', 'X is equal to 4')).toBe(false);
+    expect(promptEcho('a b c d', 'Next question')).toBe(false);
   });
 });
 

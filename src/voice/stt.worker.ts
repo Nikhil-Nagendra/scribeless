@@ -214,6 +214,12 @@ async function decodePiece(piece: Float32Array, lang: string, english: boolean, 
   return { text: best, unclear: true };
 }
 
+/** A prompted text with this many words or fewer is decoded again with no prompt. */
+const SHORT_TAKE_WORDS = 3;
+const letters = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+/** The text is found, word for word, in the prompt: Whisper may have copied it. */
+const inPrompt = (text: string, prompt: string) => letters(text).length > 0 && letters(prompt).includes(letters(text));
+
 // Only the original OpenAI models were trained with text prompts. Fine-tunes can break with one.
 const PROMPTABLE = /^onnx-community\/whisper-(large-v3-turbo|small|small\.en|base\.en)$/;
 
@@ -247,7 +253,19 @@ async function transcribe(id: number, audio: Float32Array, lang: string, prompt?
     }
     texts.push(words.join(' '));
   }
-  post({ type: 'result', id, text: joinSentences(texts, lang), ms: Math.round(performance.now() - t0), ...(unclear ? { warnings: ['unclear-part' as const] } : {}) });
+  const text = joinSentences(texts, lang);
+  // A short take is often a command ("remove that"). With the question and the last part as the prompt,
+  // Whisper can copy from them instead ("x", "1 x"), also from near-silence ("x equals 4."). Decode it again
+  // with no prompt, so the app can check both. English only: Indian languages need their script prompt.
+  let alt: string | undefined;
+  if (usePrompt && lang === 'en' && text.trim() && (text.trim().split(/\s+/).length <= SHORT_TAKE_WORDS || inPrompt(text, usePrompt))) {
+    try {
+      alt = (await decodePiece(audio, lang, english, undefined)).text;
+    } catch (e) {
+      console.warn('Decode with no prompt failed', e);
+    }
+  }
+  post({ type: 'result', id, text, ms: Math.round(performance.now() - t0), ...(unclear ? { warnings: ['unclear-part' as const] } : {}), ...(alt !== undefined ? { alt } : {}) });
 }
 
 ctx.onmessage = async (e: MessageEvent<SttRequest>) => {

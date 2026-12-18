@@ -18,7 +18,7 @@ export class SttClient {
   private worker: Worker;
   private kind: SttKind = 'whisper';
   private nextId = 1;
-  private pending = new Map<number, { resolve: (t: { text: string; ms: number; unclear?: boolean }) => void; reject: (e: Error) => void }>();
+  private pending = new Map<number, { resolve: (t: { text: string; ms: number; unclear?: boolean; alt?: string }) => void; reject: (e: Error) => void }>();
   private queue: Promise<unknown> = Promise.resolve();
   model: SttModelId | null = null;
   device: 'webgpu' | 'wasm' | null = null;
@@ -47,7 +47,7 @@ export class SttClient {
         this.loadWaiter?.resolve();
         this.loadWaiter = null;
       } else if (m.type === 'result') {
-        this.pending.get(m.id)?.resolve({ text: m.text, ms: m.ms, unclear: m.warnings?.includes('unclear-part') });
+        this.pending.get(m.id)?.resolve({ text: m.text, ms: m.ms, unclear: m.warnings?.includes('unclear-part'), alt: m.alt });
         this.pending.delete(m.id);
       } else if (m.type === 'error') {
         const err = new Error(m.message);
@@ -96,9 +96,9 @@ export class SttClient {
    * Transcribe one take. Calls run one at a time, in order. A call whose signal aborts before its
    * turn is skipped, so an out-of-date early take never delays the real one.
    */
-  transcribe(audio: Float32Array, lang = 'en', prompt?: string, signal?: AbortSignal): Promise<{ text: string; ms: number; unclear?: boolean }> {
+  transcribe(audio: Float32Array, lang = 'en', prompt?: string, signal?: AbortSignal): Promise<{ text: string; ms: number; unclear?: boolean; alt?: string }> {
     const run = () =>
-      new Promise<{ text: string; ms: number; unclear?: boolean }>((resolve, reject) => {
+      new Promise<{ text: string; ms: number; unclear?: boolean; alt?: string }>((resolve, reject) => {
         if (signal?.aborted) return reject(new DOMException('Aborted', 'AbortError'));
         if (!this.model) return reject(new Error('Speech model is not loaded'));
         const id = this.nextId++;

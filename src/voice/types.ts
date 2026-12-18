@@ -89,7 +89,11 @@ export type SttResponse =
   | { type: 'progress'; loaded: number; total: number }
   | { type: 'ready'; model: SttModelId; device: 'webgpu' | 'wasm' }
   /** `warnings` is optional. 'unclear-part' means a part could not be decoded cleanly; the text may miss words. */
-  | { type: 'result'; id: number; text: string; ms: number; warnings?: SttWarning[] }
+  /**
+   * `alt` is the same audio decoded with no context prompt. Only for a short English text from a prompted decode:
+   * Whisper can copy a short take from the prompt ("x", "1") instead of hearing it ("remove that").
+   */
+  | { type: 'result'; id: number; text: string; ms: number; warnings?: SttWarning[]; alt?: string }
   | { type: 'error'; id?: number; message: string };
 
 export type SttWarning = 'unclear-part';
