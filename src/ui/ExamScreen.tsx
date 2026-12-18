@@ -16,7 +16,7 @@ import { decodeWav, recordingFrom, TARGET_RATE } from '../voice/recorder';
 import { getAudio, isComeback, putAudio, type Part, type Session } from '../store/session';
 import { renderMath, renderQuestionHtml } from '../store/export';
 import { useTurnKeys } from './useTurnKeys';
-import { enterExamLock, exitExamLock, isFullscreen } from './fullscreen';
+import { enterExamLock, exitExamLock, fullscreenWorks, isFullscreen } from './fullscreen';
 import { Chat, StatusLight, type Line, type TurnState } from './Chat';
 
 interface Props {
@@ -38,6 +38,9 @@ function heardCommand(h: Heard, opts?: { strict?: boolean }): { m: CommandMatch;
   }
   return null;
 }
+
+/** At the start, wait this long for full screen before pausing. */
+const START_GRACE_MS = 1500;
 
 const uid = () => (crypto.randomUUID ? crypto.randomUUID() : String(Date.now() + Math.random()));
 const timeLeft = (s: Session, now: number) => s.startedAt + s.exam.durationMinutes * 60000 - now;
@@ -68,11 +71,29 @@ export function ExamScreen({ session, update, onFinish }: Props) {
   const log = (l: Line) => setLines((x) => [...x.slice(-30), l]);
   /** What the app said last, for "read it again". */
   const lastSaid = useRef('');
+  /**
+   * Paused: the app is out of full screen, or the page is hidden. Nothing speaks or listens until it comes back.
+   * cutOff: what the pause stopped the app from saying. It is said again after the pause.
+   */
+  const paused = useRef(false);
+  const cutOff = useRef('');
+  const speaking = useRef('');
   const say = async (text: string) => {
+    if (paused.current) {
+      cutOff.current = text;
+      return;
+    }
     log({ who: 'app', text });
     lastSaid.current = text;
-    await turns.say(text);
+    speaking.current = text;
+    try {
+      await turns.say(text);
+    } finally {
+      speaking.current = '';
+    }
   };
+  /** Listen for the student. While paused, hear nothing (no microphone). */
+  const hear = (o: Parameters<typeof turns.hear>[0]) => (paused.current ? Promise.resolve(null) : turns.hear(o));
   /** Change the session now (the loop reads sref at once) and save it. */
   const mutate = (fn: (s: Session) => Session) => {
     const n = fn(sref.current);
@@ -190,7 +211,7 @@ export function ExamScreen({ session, update, onFinish }: Props) {
     if (!doneParts().length) return say(T('nothingToRemove'));
     for (let i = 0; i < 2; i++) {
       await say(T('confirmClear'));
-      const h = await turns.hear({ silenceMs: 1200 });
+      const h = await hear({ silenceMs: 1200 });
       if (!h?.text) continue;
       log({ who: 'you', text: h.text });
       const c = heardCommand(h)?.m.command;
@@ -240,7 +261,7 @@ export function ExamScreen({ session, update, onFinish }: Props) {
       if (pending.current) return;
       // The first time, give the summary too. A second try only asks again.
       await say(i === 0 ? `${intro}${summary} ${T('finishAsk')}` : T('finishAsk'));
-      const h = await turns.hear({ silenceMs: 1200 });
+      const h = await hear({ silenceMs: 1200 });
       if (pending.current) return;
       if (!h?.text) continue;
       log({ who: 'you', text: h.text });
@@ -259,7 +280,7 @@ export function ExamScreen({ session, update, onFinish }: Props) {
     for (let i = 0; i < 2; i++) {
       if (pending.current) return;
       await say(T('whichQuestion'));
-      const h = await turns.hear({ silenceMs: 1200 });
+      const h = await hear({ silenceMs: 1200 });
       if (pending.current) return;
       if (!h?.text) continue;
       log({ who: 'you', text: h.text });
@@ -370,7 +391,7 @@ export function ExamScreen({ session, update, onFinish }: Props) {
     for (let i = 0; i < 2; i++) {
       if (pending.current) return;
       await say(T('confirmNext'));
-      const h = await turns.hear({ silenceMs: 1500 });
+      const h = await hear({ silenceMs: 1500 });
       if (pending.current) return;
       if (!h?.text) continue;
       log({ who: 'you', text: h.text });
@@ -567,6 +588,58 @@ export function ExamScreen({ session, update, onFinish }: Props) {
     }
   };
 
+  // Pause and resume. Leaving full screen or hiding the page stops all sound and listening at once.
+  const [isPaused, setPaused] = useState(false);
+  const resumeWaiters = useRef<(() => void)[]>([]);
+  const pause = (why: string) => {
+    if (done.current || paused.current) return;
+    paused.current = true;
+    setPaused(true);
+    // Say again after the pause what was cut off: the question, or a message.
+    if (speaking.current) cutOff.current = speaking.current;
+    speaker.stop();
+    audioEl.current?.pause();
+    turns.cancel();
+    addLog('pause', why);
+  };
+  const resume = (why: string) => {
+    if (!paused.current) return;
+    paused.current = false;
+    setPaused(false);
+    addLog('resume', why);
+    const ws = resumeWaiters.current;
+    resumeWaiters.current = [];
+    // Stop the pause message if it is still playing.
+    speaker.stop();
+    for (const w of ws) w();
+    // A short pause can end before the loop starts to wait. Then say again here what was cut off.
+    if (!ws.length && cutOff.current) {
+      const again = cutOff.current;
+      cutOff.current = '';
+      interrupt(() => say(again));
+    }
+  };
+  /**
+   * Called by the conversation loop while paused. Say once (and every 30 seconds) how to go back, then wait.
+   * After the pause, say that the exam continues and say again what was cut off.
+   */
+  const holdWhilePaused = async () => {
+    const back = new Promise<void>((r) => resumeWaiters.current.push(r));
+    let resumed = false;
+    void back.then(() => (resumed = true));
+    while (!resumed && !done.current) {
+      log({ who: 'app', text: T('pausedOutside') });
+      // Not say(): say() is silent while paused. This is the one message the pause allows.
+      await turns.say(T('pausedOutside'));
+      await Promise.race([back, new Promise((r) => setTimeout(r, 30000))]);
+    }
+    if (done.current) return;
+    const again = cutOff.current;
+    cutOff.current = '';
+    await say(T('resumed'));
+    if (again) await say(again);
+  };
+
   // The conversation loop.
   useEffect(() => {
     let alive = true;
@@ -605,7 +678,11 @@ export function ExamScreen({ session, update, onFinish }: Props) {
           await p();
           continue;
         }
-        const h = await turns.hear({ prompt: promptFor(), keyterms: [] });
+        if (paused.current) {
+          await holdWhilePaused();
+          continue;
+        }
+        const h = await hear({ prompt: promptFor(), keyterms: [] });
         if (!alive) break;
         if (pending.current || !h) continue;
         log({ who: 'you', text: h.text || '…' });
@@ -634,17 +711,27 @@ export function ExamScreen({ session, update, onFinish }: Props) {
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Exam lock: full screen while the exam runs. Leaving it covers the exam and goes in the audit log.
-  const [outside, setOutside] = useState(() => !isFullscreen());
+  const [outside, setOutside] = useState(() => fullscreenWorks() && !isFullscreen());
   useEffect(() => {
     const note = (action: string) => mutate((x) => ({ ...x, log: [...x.log, { t: Date.now(), action, q: cur().id }] }));
+    /** Pause when out of full screen or hidden. Resume when both are back. */
+    const check = (why: string) => {
+      if (done.current) return;
+      const out = (fullscreenWorks() && !isFullscreen()) || document.hidden;
+      if (out) pause(why);
+      else resume(why);
+    };
     const onFs = () => {
       if (done.current) return;
       const full = isFullscreen();
       setOutside(!full);
       note(full ? 'fullscreen-return' : 'fullscreen-exit');
+      check(full ? 'fullscreen-return' : 'fullscreen-exit');
     };
     const onVis = () => {
-      if (!done.current) note(document.hidden ? 'page-hidden' : 'page-visible');
+      if (done.current) return;
+      note(document.hidden ? 'page-hidden' : 'page-visible');
+      check(document.hidden ? 'page-hidden' : 'page-visible');
     };
     const onLeave = (e: BeforeUnloadEvent) => {
       if (!done.current) e.preventDefault();
@@ -660,8 +747,14 @@ export function ExamScreen({ session, update, onFinish }: Props) {
     window.addEventListener('keydown', onGesture, true);
     window.addEventListener('pointerdown', onGesture, true);
     // Start asked for full screen a moment ago. It may have switched on before this listener was ready.
-    setOutside(!isFullscreen());
+    // Give it a moment before pausing, so a normal start does not say "paused".
+    setOutside(fullscreenWorks() && !isFullscreen());
+    const first = setTimeout(() => {
+      if (fullscreenWorks() && !isFullscreen()) setOutside(true);
+      check('start');
+    }, START_GRACE_MS);
     return () => {
+      clearTimeout(first);
       window.removeEventListener('keydown', onGesture, true);
       window.removeEventListener('pointerdown', onGesture, true);
       document.removeEventListener('fullscreenchange', onFs);
@@ -719,7 +812,7 @@ export function ExamScreen({ session, update, onFinish }: Props) {
 
   return (
     <div className="exam" role="region" aria-label={ui(L(), 'examRegion')} lang={L()}>
-      {outside && (
+      {(outside || isPaused) && (
         <div className="exam-lock" role="alertdialog" aria-modal="true" aria-labelledby="exam-lock-title">
           <h2 id="exam-lock-title">{ui(L(), 'lockTitle')}</h2>
           <p>{ui(L(), 'lockText')}</p>

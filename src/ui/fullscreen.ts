@@ -7,6 +7,9 @@ const keyboard = () => (navigator as unknown as { keyboard?: KeyboardLock }).key
 
 export const isFullscreen = () => !!document.fullscreenElement;
 
+/** False where the page cannot go full screen (iPhone Safari). There the exam does not wait for it. */
+export const fullscreenWorks = () => document.fullscreenEnabled !== false && typeof document.documentElement.requestFullscreen === 'function';
+
 /** Enter full screen. Call it from a click or key press: browsers allow full screen only then. */
 export async function enterExamLock(): Promise<boolean> {
   try {

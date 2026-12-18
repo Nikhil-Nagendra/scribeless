@@ -17,6 +17,7 @@ import { speakPieces } from './speech';
 import { Chat, StatusLight, type Line, type TurnState } from './Chat';
 import { ui } from '../lib/ui-text';
 import type { Exam } from '../exam/types';
+import { enterExamLock, fullscreenWorks, isFullscreen } from './fullscreen';
 
 interface Props {
   exam: Exam;
@@ -35,6 +36,8 @@ export function Talk({ exam, settings, onSettings, student, onDone }: Props) {
   const [state, setState] = useState<TurnState>('idle');
   const [level, setLevel] = useState(0);
   const [loading, setLoading] = useState<number | null>(null);
+  // Out of full screen or hidden: the guide stops and waits. It goes on when full screen is back.
+  const [paused, setPaused] = useState(false);
   const who = student;
   const props = useRef({ settings, onSettings, onDone });
   props.current = { settings, onSettings, onDone };
@@ -46,6 +49,7 @@ export function Talk({ exam, settings, onSettings, student, onDone }: Props) {
   useEffect(() => {
     let alive = true;
     let skipped = false;
+    let removeListeners = () => undefined as void;
     skipRef.current = () => {
       if (!skipped) {
         skipped = true;
@@ -59,16 +63,71 @@ export function Talk({ exam, settings, onSettings, student, onDone }: Props) {
     const L = (): Lang => live.settings.lang;
     const log = (l: Line) => setLines((x) => [...x.slice(-40), l]);
     const go = () => alive && !skipped;
-    /** Say a line. Nothing is said after Ctrl, except with `always` (the loading messages). */
+
+    // Pause. Leaving full screen (or hiding the page) stops the voice and the microphone at once.
+    let isPaused = false;
+    let wake: (() => void)[] = [];
+    const out = () => (fullscreenWorks() && !isFullscreen()) || document.hidden;
+    const check = () => {
+      if (!alive) return;
+      if (out() && !isPaused) {
+        isPaused = true;
+        setPaused(true);
+        speaker.stop();
+        turns.cancel();
+      } else if (!out() && isPaused) {
+        isPaused = false;
+        setPaused(false);
+        speaker.stop();
+        const w = wake;
+        wake = [];
+        for (const f of w) f();
+      }
+    };
+    /** While paused: say how to go back (again every 30 seconds), wait, then say that the guide goes on. */
+    const waitBack = async () => {
+      while (alive && isPaused) {
+        log({ who: 'app', text: t(L(), 'pausedOutside') });
+        await turns.say(t(L(), 'pausedOutside'));
+        if (!isPaused) break;
+        await Promise.race([new Promise<void>((r) => wake.push(r)), new Promise((r) => setTimeout(r, 30000))]);
+      }
+      if (alive) await turns.say(t(L(), 'resumed'));
+    };
+    const onGesture = () => {
+      if (alive && fullscreenWorks() && !isFullscreen()) void enterExamLock();
+    };
+    document.addEventListener('fullscreenchange', check);
+    document.addEventListener('visibilitychange', check);
+    window.addEventListener('keydown', onGesture, true);
+    window.addEventListener('pointerdown', onGesture, true);
+    // The student page asked for full screen a moment ago. Give it time before pausing.
+    const first = setTimeout(check, 1500);
+    removeListeners = () => {
+      clearTimeout(first);
+      document.removeEventListener('fullscreenchange', check);
+      document.removeEventListener('visibilitychange', check);
+      window.removeEventListener('keydown', onGesture, true);
+      window.removeEventListener('pointerdown', onGesture, true);
+    };
+
+    /** Say a line. Nothing is said after Ctrl, except with `always` (the loading messages). A pause cuts it; it is said again after. */
     const say = async (text: string, always = false) => {
-      if (!alive || (skipped && !always)) return;
-      log({ who: 'app', text });
-      await turns.say(text);
+      for (;;) {
+        if (isPaused) await waitBack();
+        if (!alive || (skipped && !always)) return;
+        log({ who: 'app', text });
+        await turns.say(text);
+        if (!isPaused) return;
+      }
     };
     const sayK = (k: MsgKey, v?: Record<string, string | number>, always = false) => say(t(L(), k, v), always);
-    const hear = async (o: HearOptions = {}) => {
+    const hear = async (o: HearOptions = {}): Promise<Awaited<ReturnType<typeof turns.hear>>> => {
+      if (isPaused) await waitBack();
       if (!go()) return null;
       const h = await turns.hear(o);
+      // The pause stopped the microphone: listen again after it.
+      if (!h && isPaused) return hear(o);
       if (h?.text) log({ who: 'you', text: h.text });
       return go() ? h : null;
     };
@@ -145,6 +204,7 @@ export function Talk({ exam, settings, onSettings, student, onDone }: Props) {
     );
     return () => {
       clearTimeout(timer);
+      removeListeners();
       alive = false;
       skipRef.current = () => false;
       turns.cancel();
@@ -176,6 +236,15 @@ export function Talk({ exam, settings, onSettings, student, onDone }: Props) {
           <dd>{exam.questions.length}</dd>
         </div>
       </dl>
+      {paused && (
+        <div className="exam-lock" role="alertdialog" aria-modal="true" aria-labelledby="talk-lock-title">
+          <h2 id="talk-lock-title">{ui(settings.lang, 'lockTitle')}</h2>
+          <p>{t(settings.lang, 'pausedOutside')}</p>
+          <button autoFocus onClick={() => void enterExamLock()}>
+            {ui(settings.lang, 'lockBack')}
+          </button>
+        </div>
+      )}
       <StatusLight state={state} level={level} lang={settings.lang} />
       {loading !== null && (
         <LoadCard

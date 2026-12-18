@@ -101,6 +101,8 @@ const EN = {
   timeLeft: '{min} minutes left.',
   fiveMinutes: 'Five minutes left.',
   timeUp: 'Time is up. Your answers are saved.',
+  pausedOutside: 'The exam is paused. The app is not in full screen. Press any key to go back to full screen. Or call the invigilator for help. The timer does not stop.',
+  resumed: 'Full screen is back. The exam continues.',
   finished: 'The exam is finished. Your answers are saved. Thank you, and good luck.',
   continueExam: 'OK. We continue.',
   help:
@@ -212,6 +214,8 @@ const HI: Record<MsgKey, string> = {
   timeLeft: '{min} मिनट बचे हैं।',
   fiveMinutes: 'पाँच मिनट बचे हैं।',
   timeUp: 'समय खत्म हो गया। आपके उत्तर सेव हो गए हैं।',
+  pausedOutside: 'परीक्षा रुकी हुई है। ऐप फ़ुल स्क्रीन में नहीं है। फ़ुल स्क्रीन पर वापस जाने के लिए कोई भी बटन दबाइए। या मदद के लिए निरीक्षक को बुलाइए। टाइमर नहीं रुकता।',
+  resumed: 'फ़ुल स्क्रीन वापस आ गई। परीक्षा जारी है।',
   finished: 'परीक्षा खत्म हुई। आपके उत्तर सेव हो गए हैं। धन्यवाद, और शुभकामनाएँ।',
   continueExam: 'ठीक है। हम आगे चलते हैं।',
   help:
@@ -321,6 +325,8 @@ const KN: Record<MsgKey, string> = {
   timeLeft: '{min} ನಿಮಿಷ ಉಳಿದಿದೆ.',
   fiveMinutes: 'ಐದು ನಿಮಿಷ ಉಳಿದಿದೆ.',
   timeUp: 'ಸಮಯ ಮುಗಿಯಿತು. ನಿಮ್ಮ ಉತ್ತರಗಳು ಸೇವ್ ಆಗಿವೆ.',
+  pausedOutside: 'ಪರೀಕ್ಷೆ ನಿಲ್ಲಿಸಲಾಗಿದೆ. ಆ್ಯಪ್ ಪೂರ್ಣ ಪರದೆಯಲ್ಲಿ ಇಲ್ಲ. ಪೂರ್ಣ ಪರದೆಗೆ ಮರಳಲು ಯಾವುದಾದರೂ ಕೀ ಒತ್ತಿ. ಅಥವಾ ಸಹಾಯಕ್ಕಾಗಿ ಮೇಲ್ವಿಚಾರಕರನ್ನು ಕರೆಯಿರಿ. ಟೈಮರ್ ನಿಲ್ಲುವುದಿಲ್ಲ.',
+  resumed: 'ಪೂರ್ಣ ಪರದೆ ಮರಳಿ ಬಂದಿದೆ. ಪರೀಕ್ಷೆ ಮುಂದುವರಿಯುತ್ತದೆ.',
   finished: 'ಪರೀಕ್ಷೆ ಮುಗಿಯಿತು. ನಿಮ್ಮ ಉತ್ತರಗಳು ಸೇವ್ ಆಗಿವೆ. ಧನ್ಯವಾದ, ಶುಭವಾಗಲಿ.',
   continueExam: 'ಸರಿ. ಮುಂದುವರಿಯೋಣ.',
   help:
@@ -430,6 +436,8 @@ const TA: Record<MsgKey, string> = {
   timeLeft: '{min} நிமிடங்கள் உள்ளன.',
   fiveMinutes: 'ஐந்து நிமிடங்கள் உள்ளன.',
   timeUp: 'நேரம் முடிந்தது. உங்கள் பதில்கள் சேமிக்கப்பட்டன.',
+  pausedOutside: 'தேர்வு நிறுத்தப்பட்டுள்ளது. ஆப் முழுத் திரையில் இல்லை. முழுத் திரைக்குத் திரும்ப ஏதாவது ஒரு கீயை அழுத்துங்கள். அல்லது உதவிக்கு கண்காணிப்பாளரை அழையுங்கள். டைமர் நிற்காது.',
+  resumed: 'முழுத் திரை திரும்ப வந்தது. தேர்வு தொடர்கிறது.',
   finished: 'தேர்வு முடிந்தது. உங்கள் பதில்கள் சேமிக்கப்பட்டன. நன்றி, வாழ்த்துகள்.',
   continueExam: 'சரி. தொடர்வோம்.',
   help:
@@ -539,6 +547,8 @@ const TE: Record<MsgKey, string> = {
   timeLeft: '{min} నిమిషాలు మిగిలి ఉన్నాయి.',
   fiveMinutes: 'ఐదు నిమిషాలు మిగిలి ఉన్నాయి.',
   timeUp: 'సమయం అయిపోయింది. మీ జవాబులు సేవ్ అయ్యాయి.',
+  pausedOutside: 'పరీక్ష ఆపబడింది. యాప్ పూర్తి స్క్రీన్‌లో లేదు. పూర్తి స్క్రీన్‌కు తిరిగి వెళ్ళడానికి ఏదైనా కీ నొక్కండి. లేదా సహాయం కోసం పర్యవేక్షకులను పిలవండి. టైమర్ ఆగదు.',
+  resumed: 'పూర్తి స్క్రీన్ తిరిగి వచ్చింది. పరీక్ష కొనసాగుతుంది.',
   finished: 'పరీక్ష ముగిసింది. మీ జవాబులు సేవ్ అయ్యాయి. ధన్యవాదాలు, శుభాకాంక్షలు.',
   continueExam: 'సరే. కొనసాగిద్దాం.',
   help:
