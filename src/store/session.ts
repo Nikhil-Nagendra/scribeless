@@ -38,6 +38,11 @@ export interface Session {
   mode: Mode;
   answers: Record<string, Part[]>;
   removed: Record<string, Part[]>;
+  /**
+   * For each question, the removals that "redo" can put back, oldest first. Each removal is the ids of
+   * its parts (in "removed"). An undo of 3 steps or a cleared answer is one removal.
+   */
+  redoStack?: Record<string, string[][]>;
   log: LogEntry[];
   /**
    * The take that is being written now. Its audio is saved before speech-to-text runs, so if the

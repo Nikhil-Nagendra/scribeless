@@ -51,10 +51,12 @@ export const COMMANDS: { command: Command; say: string; does: string }[] = [
   { command: 'next', say: 'next question', does: 'Goes to the next question.' },
   { command: 'previous', say: 'previous question', does: 'Goes to the previous question.' },
   { command: 'goto', say: 'go to question 3', does: 'Goes to that question.' },
-  { command: 'undo', say: 'undo', does: 'Removes the last part of your answer.' },
-  { command: 'undo', say: 'remove last 3 steps', does: 'Removes the last 3 parts of your answer.' },
-  { command: 'redo', say: 'put back', does: 'Puts back the parts that you removed.' },
-  { command: 'clear', say: 'clear answer', does: 'Deletes the full answer to this question. The app asks you to say "yes" to confirm.' },
+  { command: 'undo', say: 'undo', does: 'Removes the last step of your answer. "Remove that" does the same.' },
+  { command: 'undo', say: 'remove last step', does: 'Removes the last step of your answer.' },
+  { command: 'undo', say: 'remove last two steps', does: 'Removes the last 2 steps. "Remove last three steps" removes 3. You can remove up to 3 steps at a time.' },
+  { command: 'redo', say: 'redo', does: 'Puts back what you removed last. Say it again to put back what you removed before that.' },
+  { command: 'redo', say: 'put back', does: 'Same as "redo".' },
+  { command: 'clear', say: 'remove complete answer', does: 'Deletes the full answer to this question. The app asks you to say "yes" to confirm. "Redo" puts it back.' },
   { command: 'math-mode', say: 'maths mode', does: 'All that you say is written as maths. Say "end maths" to stop.' },
   { command: 'text-mode', say: 'text mode', does: 'You say words. Say "math" and "end math" around maths.' },
   { command: 'play-audio', say: 'play recording', does: 'Plays your last recording.' },
@@ -159,7 +161,7 @@ const CANON_TABLE: [string, string[]][] = [
   ['test', ['टेस्ट', 'ಟೆಸ್ಟ್', 'டெஸ்ட்', 'టెస్ట్']],
   ['paper', ['पेपर', 'ಪೇಪರ್', 'பேப்பர்', 'పేపర్']],
   ['last', ['आखिरी', 'अंतिम', 'लास्ट', 'aakhri', 'akhri', 'aakhiri', 'ಕೊನೆಯ', 'ಲಾಸ್ಟ್', 'கடைசி', 'லாஸ்ட்', 'చివరి', 'లాస్ట్']],
-  ['part', ['हिस्सा', 'भाग', 'पार्ट', 'hissa', 'ಭಾಗ', 'ಪಾರ್ಟ್', 'பார்ட்', 'భాగం', 'భాగ', 'పార్ట్']],
+  ['part', ['हिस्सा', 'हिस्से', 'हिस्सों', 'भाग', 'पार्ट', 'पार्ट्स', 'स्टेप', 'स्टेप्स', 'hissa', 'hisse', 'ಭಾಗ', 'ಭಾಗಗಳು', 'ಭಾಗಗಳನ್ನು', 'ಪಾರ್ಟ್', 'ಸ್ಟೆಪ್', 'பார்ட்', 'ஸ்டெப்', 'భాగం', 'భాగ', 'భాగాలు', 'భాగాలను', 'పార్ట్', 'స్టెప్', 'స్టెప్స్']],
   ['play', ['प्ले', 'चलाओ', 'चलाइए', 'chalao', 'ಪ್ಲೇ', 'ப்ளே', 'ப்ளேய்', 'ప్లే']],
   ['recording', ['रिकॉर्डिंग', 'रिकार्डिंग', 'ರೆಕಾರ್ಡಿಂಗ್', 'ரெக்கார்டிங்', 'ரிக்கார்டிங்', 'రికార్డింగ్']],
   ['number', ['नंबर', 'नम्बर', 'संख्या', 'ನಂಬರ್', 'ಸಂಖ್ಯೆ', 'நம்பர்', 'எண்', 'నంబర్', 'సంఖ్య']],
@@ -296,8 +298,14 @@ const GOTO_PATTERNS = [
 // "Undo" as Whisper often hears it from Indian speakers: "under", "and do", "and undo", "undue".
 const UNDO_VERB = '(?:undo|under|undue|undu|andu|un do|on do|and do|and undo|an undo|end undo|delete|remove|erase|scratch|strike|cut|take back)';
 const UNIT = '(?:steps?|parts?|lines?|sentences?|bits?|pieces?|things?|times?)';
-const MAX_UNDO = 20;
+/** One undo removes at most this many steps. A bigger number removes this many. */
+export const MAX_UNDO = 3;
 const MULTI_WORDS: Record<string, number> = { twice: 2, double: 2, thrice: 3 };
+/**
+ * Number words Whisper writes in place of "two", "three" or "four". They count only after "last"
+ * or before a unit word ("remove last tree steps"), so "undo for" is not a count.
+ */
+const HOMOPHONES: Record<string, number> = { to: 2, too: 2, tu: 2, for: 4, tree: 3, free: 3, tri: 3 };
 
 /** "remove the last 3 steps", "undo 3 times", "undo twice", "last two lines delete", "under". */
 function matchUndo(s: string): CommandMatch | null {
@@ -310,9 +318,9 @@ function matchUndo(s: string): CommandMatch | null {
     R(`${UNDO_VERB} (\\S+) ${UNIT}(?: (?:back|before))?`).exec(s);
   if (!m) return null;
   const w = m[1];
-  // "to", "for" and "too" are numbers only before a unit word: "remove last to steps".
-  const homophone = w === 'to' || w === 'too' || w === 'for';
-  const n = MULTI_WORDS[w] ?? (homophone && !new RegExp(`${w} ${UNIT}`).test(s) ? undefined : parseNumber(w));
+  // Homophones ("to", "tree") are numbers only before a unit word or after "last": "remove last tree steps".
+  const homophone = w in HOMOPHONES;
+  const n = MULTI_WORDS[w] ?? (homophone ? (new RegExp(`(?:last|previous) ${w}|${w} ${UNIT}`).test(s) ? HOMOPHONES[w] : undefined) : parseNumber(w));
   if (!n || n < 1) return null;
   return { command: 'undo', count: Math.min(n, MAX_UNDO) };
 }
@@ -326,9 +334,9 @@ const STRICT_RULES: [Command, RegExp][] = [
   ['read-question', R(`${READ}(?: out)?(?: me)? question|question ${READ}|what (?:is|was) question|question what(?: is| was)?|what question|i (?:didn t|did not|couldn t|could not) hear(?: question)?`)],
   ['read-answer', R(`read(?: back| out)?|${READ}(?: out| back)?(?: me)? (?:answer|all|everything|what i wrote|what i have written)|answer ${READ}(?: back)?|${READ}(?: out| back)?(?: me)? (?:whole|full|entire|complete) answer|read answer back|what did i write|what have i written(?: so far)?`)],
   ['play-audio', R('play(?: back)?(?: last)?(?: recording| audio| voice)?|play what i said|(?:recording|audio|voice) play|listen(?: to)? recording')],
-  ['redo', R('redo|restore|put back|bring back|add back|i want back|undo undo|back put|put (?:it |them |all )?back')],
+  ['redo', R('redo|re do|ree do|restore|put back|bring back|add back|i want back|undo undo|back put|put (?:it |them |all )?back')],
   // "Remove the answer" alone is undo (one part). Deleting the whole answer needs "clear" or "whole", "all", "everything".
-  ['clear', R('(?:clear|wipe)(?: (?:whole|full|entire|complete))?(?: all)?(?: of)? (?:answer|everything|all|all steps|all parts|all lines)|(?:delete|remove|erase|cut)(?: (?:whole|full|entire|complete) answer|(?: (?:whole|full|entire|complete))?(?: all)?(?: of)? (?:everything|all|all steps|all parts|all lines)|(?: all)?(?: of)? (?:whole|full|entire|complete) answer)|clear|clear all|(?:whole|full|entire) answer (?:clear|delete|remove|erase|undo)|(?:everything|all) (?:clear|delete|remove|erase|undo)|answer (?:clear|wipe)|start answer (?:over|again)|rewrite answer|start over')],
+  ['clear', R(`(?:clear|wipe)(?: (?:whole|full|entire|complete))?(?: all)?(?: of)? (?:answer|everything|all|all steps|all parts|all lines)|${UNDO_VERB}(?: all)?(?: of)? (?:whole|full|entire|complete) answer|(?:delete|remove|erase|cut)(?: (?:whole|full|entire|complete) answer|(?: (?:whole|full|entire|complete))?(?: all)?(?: of)? (?:everything|all|all steps|all parts|all lines)|(?: all)?(?: of)? (?:whole|full|entire|complete) answer)|clear|clear all|(?:whole|full|entire|complete) answer (?:clear|delete|remove|erase|undo)|(?:everything|all) (?:clear|delete|remove|erase|undo)|answer (?:clear|wipe)|start answer (?:over|again)|rewrite answer|start over`)],
   ['next', R('(?:go(?: to)? )?next(?: question| one| page)?(?: go)?|skip(?: question)?|move on|forward(?: go)?|go forward|question next|(?:move|take me|proceed|go)(?: on)? to next(?: question| one)?|leave question')],
   ['previous', R('(?:go(?: to)? )?previous(?: question| one| page)?(?: go)?|go back|back(?: go)?|last question|question previous|back question|take me back|question before|earlier question|(?:go )?back (?:one|1) question|(?:one|1) question back')],
   // A take that is only "math" (or "start math") opens maths; "end math" closes it.
@@ -394,7 +402,7 @@ function matchKeywords(words: string[]): CommandMatch | null {
   if (any('play', 'listen') && any('recording', 'audio', 'voice', 'back', 'it', 'said')) return { command: 'play-audio' };
   if (has('take', 'back') && !any('me')) return { command: 'undo' };
   if (any('redo', 'restore') || has('put', 'back') || has('add', 'back') || has('want', 'back')) return { command: 'redo' };
-  if (any('clear', 'wipe') || (any('delete', 'remove', 'erase') && any('everything', 'all', 'whole', 'full', 'entire'))) return { command: 'clear' };
+  if (any('clear', 'wipe') || (any('delete', 'remove', 'erase', 'undo', 'under') && any('everything', 'all', 'whole', 'full', 'entire', 'complete'))) return { command: 'clear' };
   if (any('undo', 'delete', 'remove', 'erase', 'scratch', 'strike', 'under')) {
     const u = matchUndo(stripFillers(words).join(' '));
     return u ?? { command: 'undo' };

@@ -37,7 +37,7 @@ describe('strict commands (hands-free takes)', () => {
   it.each<[string, Command, number | undefined]>([
     ['Under.', 'undo', undefined], ['And undo.', 'undo', undefined], ['Undo step.', 'undo', undefined], ['Undo that step', 'undo', undefined],
     ['Remove the last 3 steps.', 'undo', 3], ['Remove the last three steps', 'undo', 3], ['Delete the last two lines', 'undo', 2],
-    ['Undo 3 times', 'undo', 3], ['Undo twice', 'undo', 2], ['Remove last to steps', 'undo', 2], ['Can you undo the last 4 parts please', 'undo', 4],
+    ['Undo 3 times', 'undo', 3], ['Undo twice', 'undo', 2], ['Remove last to steps', 'undo', 2], ['Can you undo the last 4 parts please', 'undo', 3],
     ['Math.', 'math-mode', undefined], ['Start math', 'math-mode', undefined], ['End math.', 'text-mode', undefined], ['And math.', 'text-mode', undefined],
     ['Clear the answer', 'clear', undefined], ['Delete everything', 'clear', undefined], ['Remove the whole answer', 'clear', undefined],
     ['पूरा उत्तर हटाओ', 'clear', undefined], ['Put them back', 'redo', undefined],
@@ -60,6 +60,35 @@ describe('strict commands (hands-free takes)', () => {
   ])('maths-run phrase %s -> %s', (raw, cmd) => {
     expect(strict(raw)).toBe(cmd);
     expect(matchCommand(raw, { strict: true })?.count).toBeUndefined();
+  });
+
+  // Step removal and redo (commit 4). Matching does not know the mode: the exam screen checks a take for a
+  // command before it looks at text or maths mode. The browser check runs these in both modes.
+  it.each<[string, Command, number | undefined]>([
+    ['remove last step', 'undo', undefined], ['Undo last step.', 'undo', undefined], ['Remove the last step', 'undo', undefined],
+    ['remove last two steps', 'undo', 2], ['Undo last two steps.', 'undo', 2], ['remove last 2 steps', 'undo', 2],
+    ['remove last to steps', 'undo', 2], ['undo last too steps', 'undo', 2],
+    ['remove last three steps', 'undo', 3], ['Undo last three steps.', 'undo', 3], ['undo last 3 steps', 'undo', 3],
+    ['remove last tree steps', 'undo', 3], ['Remove last free steps.', 'undo', 3], ['remove last five steps', 'undo', 3],
+    ['Undo.', 'undo', undefined], ['Remove that.', 'undo', undefined], ['Remove the answer.', 'undo', undefined],
+    ['remove complete answer', 'clear', undefined], ['Undo complete answer.', 'clear', undefined], ['Undo the complete answer', 'clear', undefined],
+    ['Remove the complete answer.', 'clear', undefined], ['clear the whole answer', 'clear', undefined], ['Delete the whole answer', 'clear', undefined],
+    ['redo', 'redo', undefined], ['Redo.', 'redo', undefined], ['re do', 'redo', undefined], ['undo undo', 'redo', undefined], ['Put it back', 'redo', undefined],
+    ['आखिरी दो हिस्से हटाओ', 'undo', 2], ['आखिरी तीन हिस्से हटाओ', 'undo', 3], ['ಕೊನೆಯ ಎರಡು ಭಾಗಗಳನ್ನು ಅಳಿಸಿ', 'undo', 2],
+    ['கடைசி இரண்டு பகுதி அழி', 'undo', 2], ['చివరి రెండు భాగాలు తొలగించు', 'undo', 2], ['చివరి మూడు భాగాలు తొలగించు', 'undo', 3],
+  ])('step command %s -> %s x%s', (raw, cmd, count) => {
+    for (const strictTake of [true, false]) {
+      const m = matchCommand(raw, { strict: strictTake });
+      expect(m?.command, raw).toBe(cmd);
+      expect(m?.count, raw).toBe(count);
+    }
+  });
+
+  it('never takes a homophone alone, or "complete" in an answer, as a step command', () => {
+    for (const w of ['undo free', 'undo tree', 'remove tree', 'The complete answer is 5', 'Free trade helps', 'Tree has roots'])
+      expect(strict(w), w).not.toBe('clear');
+    for (const w of ['undo free', 'remove tree']) expect(matchCommand(w, { strict: true })?.count).toBeUndefined();
+    for (const w of ['The complete answer is 5', 'Free trade helps', 'Tree has roots']) expect(strict(w), w).toBeNull();
   });
 
   it('keeps answers with a command word in one sentence as answers', () => {

@@ -14,6 +14,7 @@ import { promptEcho, transcribe, turns, type Heard } from '../voice/converse';
 import { earcons, live, recorder, speaker, type Settings } from '../voice/instance';
 import { decodeWav, recordingFrom, TARGET_RATE } from '../voice/recorder';
 import { getAudio, isComeback, putAudio, type Part, type Session } from '../store/session';
+import { redoSteps, removeSteps } from '../store/steps';
 import { renderMath, renderQuestionHtml } from '../store/export';
 import { useTurnKeys } from './useTurnKeys';
 import { enterExamLock, exitExamLock, fullscreenWorks, isFullscreen } from './fullscreen';
@@ -156,25 +157,11 @@ export function ExamScreen({ session, update, onFinish }: Props) {
     await readQuestion(true);
   };
 
-  /** The last undo or clear that removed more than one part. "put back" restores all of them. */
-  const lastBulk = useRef<{ q: string; n: number } | null>(null);
-
-  /** Remove the last n written parts of this answer. */
+  /** Remove the last n written steps of this answer, as one removal that "redo" can put back. */
   const removeLast = (n: number) => {
-    const qid = cur().id;
-    const list = sref.current.answers[qid] ?? [];
-    const idxs: number[] = [];
-    for (let i = list.length - 1; i >= 0 && idxs.length < n; i--) if (list[i].status === 'done') idxs.push(i);
-    if (!idxs.length) return [];
-    const gone = idxs.map((i) => list[i]).reverse();
-    mutate((x) => ({
-      ...x,
-      answers: { ...x.answers, [qid]: list.filter((_, i) => !idxs.includes(i)) },
-      removed: { ...x.removed, [qid]: [...(x.removed[qid] ?? []), ...gone] },
-      log: [...x.log, ...gone.map((p) => ({ t: Date.now(), action: 'remove-part', q: qid, detail: p.raw }))],
-    }));
-    lastBulk.current = gone.length > 1 ? { q: qid, n: gone.length } : null;
-    return gone;
+    const r = removeSteps(sref.current, cur().id, n);
+    if (r.gone.length) mutate(() => r.session);
+    return r.gone;
   };
 
   /** Tell the student where the answer now ends, so they know where to go on from. */
@@ -186,24 +173,19 @@ export function ExamScreen({ session, update, onFinish }: Props) {
   const undo = async (count = 1) => {
     const gone = removeLast(count);
     if (!gone.length) return say(T('nothingToRemove'));
-    const what = gone.length === 1 ? T('removed', { text: speakPieces(gone[0].pieces) }) : T('removedMany', { n: gone.length });
+    // Asked for more steps than the answer has: say how many were removed.
+    const what =
+      gone.length < count ? T('onlySteps', { n: gone.length }) : gone.length === 1 ? T('removed', { text: speakPieces(gone[0].pieces) }) : T('removedMany', { n: gone.length });
     await say(`${what} ${nowEnds()}`);
   };
 
+  /** Put back what the newest undo or clear removed: all of its steps, as one action. */
   const redo = async () => {
-    const qid = cur().id;
-    const rem = sref.current.removed[qid] ?? [];
-    if (!rem.length) return say(T('nothingToRemove'));
-    const n = lastBulk.current?.q === qid ? Math.min(lastBulk.current.n, rem.length) : 1;
-    lastBulk.current = null;
-    const back = rem.slice(-n);
-    mutate((x) => ({
-      ...x,
-      answers: { ...x.answers, [qid]: [...(x.answers[qid] ?? []), ...back] },
-      removed: { ...x.removed, [qid]: rem.slice(0, -n) },
-      log: [...x.log, ...back.map((p) => ({ t: Date.now(), action: 'restore-part', q: qid, detail: p.raw }))],
-    }));
-    await say(n > 1 ? T('putBackMany', { n }) : T('putBack'));
+    const r = redoSteps(sref.current, cur().id);
+    if (!r.back.length) return say(T('nothingToRedo'));
+    mutate(() => r.session);
+    const n = r.back.length;
+    await say(`${n > 1 ? T('putBackMany', { n }) : T('putBack')} ${nowEnds()}`);
   };
 
   /** Delete the full answer to this question, after a yes. */
